@@ -103,8 +103,10 @@ module pdm_chain_frontend #(
     // Packed per channel: [71:54]=y2  [53:36]=y1  [35:18]=x2  [17:0]=x1
     // (Invariant: every comb_strobe must run all 16 channels, or the rings misalign.)
     // =========================================================================
-    reg [16*72-1:0] ring0, ring1;
-
+    // State storage: 32x72 dual-port distributed RAM (saves 2,304 flip-flops vs shift rings)
+    // Addr: {sec_idx, ch_idx} -> 0..15 = sec0, 16..31 = sec1
+    // Packed per channel: [71:54]=y2  [53:36]=y1  [35:18]=x2  [17:0]=x1
+    // =========================================================================
     reg        tdm_active;
     reg [3:0]  ch_idx;
     reg        sec_idx;   // 0 = sec0, 1 = sec1
@@ -112,7 +114,18 @@ module pdm_chain_frontend #(
     reg signed [17:0] xn_reg;
     reg signed [37:0] acc;
 
-    wire        [71:0] head_w = sec_idx ? ring1[71:0] : ring0[71:0];
+    wire [4:0]  state_addr = {sec_idx, ch_idx};
+    wire        state_we   = tdm_active && (step == 2'd2);
+    wire [71:0] head_w;
+
+    biquad_state_ram state_ram_inst (
+        .clk    (clk_96m),
+        .we     (state_we),
+        .addr_r (state_addr),
+        .addr_w (state_addr),
+        .din    (new_state),
+        .dout   (head_w)
+    );
     wire signed [17:0] st_x1  = head_w[17:0];
     wire signed [17:0] st_x2  = head_w[35:18];
     wire signed [17:0] st_y1  = head_w[53:36];
@@ -169,8 +182,6 @@ module pdm_chain_frontend #(
             pcm_valid  <= 1'b0;
             pcm_ch_idx <= 4'd0;
             pcm_out    <= 18'sd0;
-            ring0      <= {16*72{1'b0}};
-            ring1      <= {16*72{1'b0}};
         end else begin
             pcm_valid <= 1'b0;
 
@@ -193,11 +204,9 @@ module pdm_chain_frontend #(
                     2'd2: begin
                         step <= 2'd0;
                         if (!sec_idx) begin
-                            ring0   <= {new_state, ring0[16*72-1:72]};
                             xn_reg  <= yn_sat;                // cascade into section 1
                             sec_idx <= 1'b1;
                         end else begin
-                            ring1      <= {new_state, ring1[16*72-1:72]};
                             pcm_valid  <= 1'b1;
                             pcm_ch_idx <= ch_idx;
                             pcm_out    <= yn_sat;
