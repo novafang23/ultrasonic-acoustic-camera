@@ -1,5 +1,7 @@
 import os, sys, numpy as np
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+base_dir = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(base_dir, "..", "files"))
+sys.path.insert(0, os.path.join(base_dir, ".."))
 import pdm_chain_sim as S
 
 NB = 24000                       # 5 ms
