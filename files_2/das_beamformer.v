@@ -1,11 +1,11 @@
 `timescale 1ns / 1ps
 
 // 16-Channel Delay-and-Sum (DAS) Ultrasonic Acoustic Beamformer
-// Buffers incoming 18-bit PCM samples into a circular memory buffer and
-// steers the acoustic focus according to specified per-channel sample delays.
+// True Dual-Port Synchronous BRAM Sample Buffer (2048 x 18 bits)
+// Supports full FOV up to +/-90 deg (128 samples delay per channel).
 module das_beamformer #(
     parameter NUM_MICS   = 16,
-    parameter DELAY_BITS = 6,     // Up to 64 samples delay
+    parameter DELAY_BITS = 7,     // 128 samples delay per channel (covers full +/-90 deg)
     parameter DATA_WIDTH = 18
 )(
     input  wire                    clk,
@@ -16,7 +16,7 @@ module das_beamformer #(
     input  wire [3:0]              pcm_ch_idx,
     input  wire signed [DATA_WIDTH-1:0] pcm_out,
 
-    // Steering delay table for target angle (16 channels x 6-bit delay)
+    // Steering delay table for target angle (16 channels x 7-bit delay)
     input  wire [NUM_MICS*DELAY_BITS-1:0] steer_delays,
 
     // Beamformed output
@@ -25,20 +25,21 @@ module das_beamformer #(
     output reg  [31:0]             beam_power
 );
 
-    // 1024 x 18 dual-port circular sample buffer (16 channels x 64 samples)
+    // 2048 x 18 true synchronous block RAM (16 channels x 128 samples)
     (* ram_style = "block" *)
-    reg signed [DATA_WIDTH-1:0] sample_ram [0:1023];
+    reg signed [DATA_WIDTH-1:0] sample_ram [0:2047];
 
     reg [DELAY_BITS-1:0] wr_ptr;
     reg [DELAY_BITS-1:0] wr_ptr_d;
-    reg [4:0]            sum_cnt;
     reg                  summing;
+    reg [4:0]            rd_ch;
+    reg [4:0]            pipe_cnt;
     reg signed [21:0]    acc_sum;
-    reg [31:0]           acc_power;
+    reg [39:0]           acc_power; // 40-bit accumulator prevents 256-sample overflow
     reg [7:0]            frame_cnt;
 
     // Buffer write logic
-    wire [9:0] wr_addr = {pcm_ch_idx, wr_ptr};
+    wire [10:0] wr_addr = {pcm_ch_idx, wr_ptr};
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -53,50 +54,61 @@ module das_beamformer #(
         end
     end
 
-    // Trigger summation when all 16 channels for current sample are received
+    // Trigger summation when all 16 channels for current sample arrive
     wire start_sum = pcm_valid && (pcm_ch_idx == 4'd15);
 
-    // Unpack delay for current summing channel
-    wire [DELAY_BITS-1:0] curr_delay;
-    assign curr_delay = steer_delays[sum_cnt[3:0]*DELAY_BITS +: DELAY_BITS];
-
+    // Synchronous BRAM Read Pipeline
+    wire [DELAY_BITS-1:0] curr_delay = steer_delays[rd_ch[3:0]*DELAY_BITS +: DELAY_BITS];
     wire [DELAY_BITS-1:0] rd_sample_ptr = wr_ptr_d - curr_delay;
-    wire [9:0] rd_addr = {sum_cnt[3:0], rd_sample_ptr};
+    wire [10:0] rd_addr = {rd_ch[3:0], rd_sample_ptr};
+
+    reg signed [DATA_WIDTH-1:0] ram_rdata;
+    always @(posedge clk) begin
+        ram_rdata <= sample_ram[rd_addr]; // Synchronous clocked read (true BRAM)
+    end
+
+    // Signed part-select arithmetic fix
+    wire signed [15:0] acc_sum_trunc = acc_sum[21:6];
+    wire signed [31:0] squared_sample = acc_sum_trunc * acc_sum_trunc;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             summing    <= 1'b0;
-            sum_cnt    <= 5'd0;
+            rd_ch      <= 5'd0;
+            pipe_cnt   <= 5'd0;
             acc_sum    <= 22'sd0;
             beam_valid <= 1'b0;
             beam_sum   <= 22'sd0;
-            acc_power  <= 32'd0;
+            acc_power  <= 40'd0;
             beam_power <= 32'd0;
             frame_cnt  <= 8'd0;
         end else begin
             beam_valid <= 1'b0;
 
             if (start_sum) begin
-                summing <= 1'b1;
-                sum_cnt <= 5'd0;
-                acc_sum <= 22'sd0;
+                summing  <= 1'b1;
+                rd_ch    <= 5'd0;
+                pipe_cnt <= 5'd0;
+                acc_sum  <= 22'sd0;
             end else if (summing) begin
-                if (sum_cnt < 5'd16) begin
-                    acc_sum <= acc_sum + sample_ram[rd_addr];
-                    sum_cnt <= sum_cnt + 5'd1;
-                end else begin
+                pipe_cnt <= pipe_cnt + 5'd1;
+                if (rd_ch < 5'd15)
+                    rd_ch <= rd_ch + 5'd1;
+
+                if (pipe_cnt >= 5'd1 && pipe_cnt <= 5'd16) begin
+                    acc_sum <= acc_sum + ram_rdata;
+                end
+
+                if (pipe_cnt == 5'd16) begin
                     summing    <= 1'b0;
                     beam_valid <= 1'b1;
-                    beam_sum   <= acc_sum;
+                    beam_sum   <= acc_sum + ram_rdata;
 
-                    // Power accumulation (scaled energy detector)
-                    // Take upper bits of square to fit 32-bit register
-                    acc_power <= acc_power + (acc_sum[21:6] * acc_sum[21:6]);
-                    frame_cnt <= frame_cnt + 8'd1;
-
+                    acc_power  <= acc_power + squared_sample;
+                    frame_cnt  <= frame_cnt + 8'd1;
                     if (frame_cnt == 8'd255) begin
-                        beam_power <= acc_power;
-                        acc_power  <= 32'd0;
+                        beam_power <= acc_power[39:8];
+                        acc_power  <= 40'd0;
                         frame_cnt  <= 8'd0;
                     end
                 end

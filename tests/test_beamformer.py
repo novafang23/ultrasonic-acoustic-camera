@@ -28,7 +28,7 @@ class TestBeamformer(unittest.TestCase):
         ratio_db = 10 * np.log10(p_target / max(p_off, 1e-12))
         self.assertGreater(ratio_db, 6.0, f"Beamformer directivity insufficient: {ratio_db:.1f} dB")
 
-    def test_verilog_beamformer_simulation(self):
+    def test_verilog_beamformer_ac_directivity_and_depth(self):
         root = os.path.join(os.path.dirname(__file__), "..")
         res = subprocess.run(["iverilog", "-g2012", "-o", "sim_bf.vvp", "tb_beamformer.v", "das_beamformer.v"],
                              capture_output=True, text=True, cwd=os.path.join(root, "files_2"))
@@ -38,7 +38,7 @@ class TestBeamformer(unittest.TestCase):
         if os.path.exists(os.path.join(root, "files_2", "sim_bf.vvp")):
             os.remove(os.path.join(root, "files_2", "sim_bf.vvp"))
         self.assertEqual(sim.returncode, 0, f"vvp failed: {sim.stderr}\n{sim.stdout}")
-        self.assertIn("BEAMFORMER VERIFICATION: PASS", sim.stdout)
+        self.assertIn("BEAMFORMER VERIFICATION: PASS (AC DIRECTIVITY VERIFIED)", sim.stdout)
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,8 @@ module pdm_chain_frontend #(
 
     parameter signed [17:0] SEC1_B0  =  18'sd16384,
     parameter signed [17:0] SEC1_FB1 =  18'sd29706,
-    parameter signed [17:0] SEC1_FB2 = -18'sd14560
+    parameter signed [17:0] SEC1_FB2 = -18'sd14560,
+    parameter               ENABLE_CIC_COMP = 0
 )(
     input  wire               clk_96m,      // 96.0 MHz system clock (20x 4.8 MHz)
     input  wire               rst_n,        // Active-low reset
@@ -81,6 +82,23 @@ module pdm_chain_frontend #(
                     end
                 end
             end
+        end
+    endgenerate
+
+    wire signed [13:0] cic_comp_out [0:NUM_MICS-1];
+    wire signed [13:0] biquad_in_sample [0:NUM_MICS-1];
+    genvar mc;
+    generate
+        for (mc = 0; mc < NUM_MICS; mc = mc + 1) begin : gen_comp
+            cic_compensator comp_inst (
+                .clk       (clk_96m),
+                .rst_n     (rst_n),
+                .valid_in  (comb_strobe),
+                .din       (cic_out_reg[mc]),
+                .valid_out (),
+                .dout      (cic_comp_out[mc])
+            );
+            assign biquad_in_sample[mc] = ENABLE_CIC_COMP ? cic_comp_out[mc] : cic_out_reg[mc];
         end
     endgenerate
 
@@ -190,7 +208,7 @@ module pdm_chain_frontend #(
                 ch_idx     <= 4'd0;
                 sec_idx    <= 1'b0;
                 step       <= 2'd0;
-                xn_reg     <= {cic_out_reg[0], 4'b0000};     // GUARD = 4
+                xn_reg     <= {biquad_in_sample[0], 4'b0000};     // GUARD = 4
             end else if (tdm_active) begin
                 case (step)
                     2'd0: begin
@@ -215,7 +233,7 @@ module pdm_chain_frontend #(
                                 tdm_active <= 1'b0;
                             end else begin
                                 ch_idx <= ch_idx + 4'd1;
-                                xn_reg <= {cic_out_reg[ch_idx + 4'd1], 4'b0000};
+                                xn_reg <= {biquad_in_sample[ch_idx + 4'd1], 4'b0000};
                             end
                         end
                     end
