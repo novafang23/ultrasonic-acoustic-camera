@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+*.vvp
+*.vcd
+*.lxt2
+.superpowers/
+files_2/e2e_*.hex
