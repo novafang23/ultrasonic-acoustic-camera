@@ -85,22 +85,30 @@ module pdm_chain_frontend #(
         end
     endgenerate
 
-    wire signed [13:0] cic_comp_out [0:NUM_MICS-1];
     wire signed [13:0] biquad_in_sample [0:NUM_MICS-1];
+    wire               comp_valid_vec   [0:NUM_MICS-1];
     genvar mc;
     generate
-        for (mc = 0; mc < NUM_MICS; mc = mc + 1) begin : gen_comp
-            cic_compensator comp_inst (
-                .clk       (clk_96m),
-                .rst_n     (rst_n),
-                .valid_in  (comb_strobe),
-                .din       (cic_out_reg[mc]),
-                .valid_out (),
-                .dout      (cic_comp_out[mc])
-            );
-            assign biquad_in_sample[mc] = ENABLE_CIC_COMP ? cic_comp_out[mc] : cic_out_reg[mc];
+        if (ENABLE_CIC_COMP != 0) begin : gen_comp_en
+            for (mc = 0; mc < NUM_MICS; mc = mc + 1) begin : gen_comp
+                cic_compensator comp_inst (
+                    .clk       (clk_96m),
+                    .rst_n     (rst_n),
+                    .valid_in  (comb_strobe),
+                    .din       (cic_out_reg[mc]),
+                    .valid_out (comp_valid_vec[mc]),
+                    .dout      (biquad_in_sample[mc])
+                );
+            end
+        end else begin : gen_comp_bypass
+            for (mc = 0; mc < NUM_MICS; mc = mc + 1) begin : gen_bypass
+                assign comp_valid_vec[mc]   = comb_strobe;
+                assign biquad_in_sample[mc] = cic_out_reg[mc];
+            end
         end
     endgenerate
+
+    wire tdm_start = (ENABLE_CIC_COMP != 0) ? comp_valid_vec[0] : comb_strobe;
 
     always @(posedge clk_96m or negedge rst_n) begin
         if (!rst_n) begin
@@ -115,12 +123,6 @@ module pdm_chain_frontend #(
 
     // =========================================================================
     // STAGE 2: 16-channel time-multiplexed DF-I biquad cascade (96 cycles / sample)
-    // State storage: channels are ALWAYS visited in order 0..15, so no random
-    // access is needed. Each section keeps a 16-deep ring; the head is the channel
-    // being processed and every commit rotates the ring by one channel.
-    // Packed per channel: [71:54]=y2  [53:36]=y1  [35:18]=x2  [17:0]=x1
-    // (Invariant: every comb_strobe must run all 16 channels, or the rings misalign.)
-    // =========================================================================
     // State storage: 32x72 dual-port distributed RAM (saves 2,304 flip-flops vs shift rings)
     // Addr: {sec_idx, ch_idx} -> 0..15 = sec0, 16..31 = sec1
     // Packed per channel: [71:54]=y2  [53:36]=y1  [35:18]=x2  [17:0]=x1
@@ -203,7 +205,7 @@ module pdm_chain_frontend #(
         end else begin
             pcm_valid <= 1'b0;
 
-            if (comb_strobe) begin
+            if (tdm_start) begin
                 tdm_active <= 1'b1;
                 ch_idx     <= 4'd0;
                 sec_idx    <= 1'b0;
