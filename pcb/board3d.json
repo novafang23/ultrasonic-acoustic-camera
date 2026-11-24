@@ -1,0 +1,1278 @@
+{
+ "schema": "heypcb.board3d.v1",
+ "boardMtime": 1793553925.281116,
+ "total": 36,
+ "populatedSide": "top",
+ "counts": {
+  "vendor": 19,
+  "envelope": 17
+ },
+ "heightTiers": {
+  "measured": 19,
+  "estimated": 16,
+  "unknown": 1
+ },
+ "vendorPct": 52.8,
+ "missingModels": [
+  "MK6",
+  "MK9",
+  "MK3",
+  "MK15",
+  "MK11",
+  "H5",
+  "MK2",
+  "MK7",
+  "MK1",
+  "MK16",
+  "MK10",
+  "MK5",
+  "MK12",
+  "MK8",
+  "MK14",
+  "MK4",
+  "MK13"
+ ],
+ "fetchable": 0,
+ "substituted": 0,
+ "licensed": 0,
+ "libraryModels": 0,
+ "matched": 0,
+ "shaped": 16,
+ "nonComponents": [
+  "H2",
+  "H4",
+  "H3",
+  "H1"
+ ],
+ "unverifiedHeights": [
+  {
+   "ref": "MK6",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK9",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK3",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK15",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK11",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "H5",
+   "tier": "unknown",
+   "heightMm": 2.5
+  },
+  {
+   "ref": "MK2",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK7",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK1",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK16",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK10",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK5",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK12",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK8",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK14",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK4",
+   "tier": "estimated",
+   "heightMm": 1.05
+  },
+  {
+   "ref": "MK13",
+   "tier": "estimated",
+   "heightMm": 1.05
+  }
+ ],
+ "parts": [
+  {
+   "ref": "C6",
+   "instance": 0,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 35.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "C10",
+   "instance": 2,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 51.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "C12",
+   "instance": 3,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 59.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK6",
+   "instance": 4,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 50.0,
+   "y": 83.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C11",
+   "instance": 5,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 55.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "J1",
+   "instance": 6,
+   "fpid": "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical",
+   "x": 74.248,
+   "y": 40.57,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Connector_IDC.3dshapes/IDC-Header_2x10_P2.54mm_Vertical.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Connector_IDC.3dshapes/IDC-Header_2x10_P2.54mm_Vertical.step"
+   ],
+   "body": {
+    "wMm": 8.9,
+    "hMm": 33.06,
+    "cxMm": 1.27,
+    "cyMm": 11.43,
+    "source": "fab"
+   },
+   "heightMm": 9.1843,
+   "heightTier": "measured",
+   "heightSource": "rendered model geometry: extent above the PCB face",
+   "role": "wire_exit",
+   "roleLabel": "signal cable",
+   "roleConfidence": "medium",
+   "opening": "wire_slot"
+  },
+  {
+   "ref": "R1",
+   "instance": 7,
+   "fpid": "Resistor_SMD:R_0402_1005Metric",
+   "x": 22.0,
+   "y": 47.0,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Resistor_SMD.3dshapes/R_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.05,
+    "hMm": 0.54,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.35,
+   "heightTier": "measured",
+   "heightSource": "Yageo RC0402 datasheet, thickness 0.35 mm max",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK9",
+   "instance": 8,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 64.0,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C13",
+   "instance": 10,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 63.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "C14",
+   "instance": 11,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 67.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK3",
+   "instance": 12,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 36.5,
+   "y": 83.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C1",
+   "instance": 13,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 21.5,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK15",
+   "instance": 14,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 45.0,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C3",
+   "instance": 15,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 24.5,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "C7",
+   "instance": 16,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 39.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "C4",
+   "instance": 17,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 27.5,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK11",
+   "instance": 18,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 15.5,
+   "y": 67.0,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C15",
+   "instance": 19,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 68.0,
+   "y": 76.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "H5",
+   "instance": 21,
+   "fpid": "HeyPCB_Made:Lens_Aperture_32mm_NPTH",
+   "x": 45.0,
+   "y": 45.0,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [],
+   "body": {
+    "wMm": 32.0,
+    "hMm": 32.0,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 2.5,
+   "heightTier": "unknown",
+   "heightSource": "No family rule matched. This is a guess and must not gate an export.",
+   "noModelAvailable": true,
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "C5",
+   "instance": 22,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 31.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK2",
+   "instance": 23,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 32.0,
+   "y": 82.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C2",
+   "instance": 24,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 22.0,
+   "y": 76.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "C16",
+   "instance": 25,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 68.0,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK7",
+   "instance": 26,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 54.5,
+   "y": 83.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "MK1",
+   "instance": 27,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 27.0,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "MK16",
+   "instance": 28,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 49.5,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "MK10",
+   "instance": 29,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 67.5,
+   "y": 69.0,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C8",
+   "instance": 30,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 43.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK5",
+   "instance": 31,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 45.5,
+   "y": 83.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "MK12",
+   "instance": 33,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 31.5,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "MK8",
+   "instance": 34,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 59.5,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C9",
+   "instance": 35,
+   "fpid": "Capacitor_SMD:C_0402_1005Metric",
+   "x": 47.0,
+   "y": 78.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0402_1005Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+   ],
+   "body": {
+    "wMm": 1.0,
+    "hMm": 0.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 0.55,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM155 series, 0.5-0.55 mm typical max thickness",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK14",
+   "instance": 36,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 40.5,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "C17",
+   "instance": 37,
+   "fpid": "Capacitor_SMD:C_0805_2012Metric",
+   "x": 22.5,
+   "y": 74.0,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "vendor",
+   "modelPath": "/data/projects/.cache/3dmodels-overlay-8395baf0e362/Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step"
+   ],
+   "body": {
+    "wMm": 2.0,
+    "hMm": 1.25,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.25,
+   "heightTier": "measured",
+   "heightSource": "Murata GRM21B series, up to 1.25 mm for high-CV parts",
+   "role": "internal",
+   "roleLabel": "internal part",
+   "roleConfidence": "high",
+   "opening": "none"
+  },
+  {
+   "ref": "MK4",
+   "instance": 38,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 41.0,
+   "y": 83.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  },
+  {
+   "ref": "MK13",
+   "instance": 39,
+   "fpid": "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm",
+   "x": 36.0,
+   "y": 74.5,
+   "rotDeg": 0.0,
+   "side": "top",
+   "dnp": false,
+   "source": "envelope",
+   "declaredModels": [
+    "${KICAD10_3DMODEL_DIR}/Sensor_Audio.3dshapes/Knowles_LGA-5_3.5x2.65mm.step"
+   ],
+   "body": {
+    "wMm": 2.65,
+    "hMm": 3.5,
+    "cxMm": 0.0,
+    "cyMm": 0.0,
+    "source": "fab"
+   },
+   "heightMm": 1.05,
+   "heightTier": "estimated",
+   "heightSource": "MEMS microphone class: a metal-lid LGA 0.9 to 1.2 mm tall",
+   "noModelAvailable": true,
+   "bodyShape": "mems_mic",
+   "role": "acoustic",
+   "roleLabel": "MEMS microphone",
+   "roleConfidence": "high",
+   "opening": "lid_window"
+  }
+ ],
+ "note": "source=vendor: the footprint's declared 3D model resolves on this machine and kicad-cli embeds it \u2014 or, with embeddedModel, it is a model the board file itself carries (kicad-embed://, every model of a board converted from Altium), which kicad-cli reads out of the board. source=envelope: it does not, so the 3D outputs carry a solid at the part's own body size (its Fab outline, or the courtyard where it draws none) at its known height instead, coloured by part kind \u2014 heightTier says how much to trust that height. fetchable=true: an official-library model the next export fetches into the runner's cache. substituted: the body is a stand-in of the same package and size, because KiCad ships no model for that footprint. noModelAvailable=true: no model exists and none can be fetched. matchedModel: a vendor body that is KiCad's own library model for a KiCad footprint whose pads this footprint matches (turned rotationDeg, landErrorMm apart), injected into the exports. licensedModel: the envelope is drawn with a real model of this exact land pattern, a manufacturer's or KiCad's own, published under the KiCad libraries licence (label, licence and source URL given) \u2014 not a derived body and not the footprint's declared model. licensedModel on a source=vendor row (with libraryPath): the declared model is one KiCad never shipped, and HeyPCB ships its own drawing of the part under that name, drawn from the maker's published dimensions in the footprint's frame; kicad-cli embeds it like any library model. bodyShape: which derived body the envelope is drawn as (kicad_tools.partbodies: chip, gullwing, noleads, bga, pin_header, can, crystal_smd, wtb_housing, module, led_plcc, usb_c_receptacle, buzzer, ...) \u2014 a representative parametric solid built from the part's own pads, Fab outline and height, never vendor CAD; a row without one is drawn as a plain box. heightSource 'land pattern: <family>' means the table had no row and the pattern supplied the height (tier estimated); 'declared model name states the body height (<stem>)' means the table had no row and the footprint's own model name gave it (an -H3.0 in the stem; tier estimated). The case compiler (mech/parts) keeps the table's own number, so the two can differ. nonComponents: fiducials, test points, logos, holes, and copper that carries no part (a Tag-Connect land, a touch electrode, a via placed as a footprint, a trace antenna, a wire's hole, the board's own pin rows placed as one footprint) \u2014 no row, no body; a designator several of them share is listed once. dnp=true: marked do not populate \u2014 not on the built board, so the 3D outputs draw no body for it (only its pads and holes); the 3D tab's file carries a see-through ghost of it that its Not fitted switch shows (notFitted lists them). completion.bodyBudgetExceeded names parts drawn as boxes because the board's derived bodies passed the triangle budget.",
+ "fetch": {
+  "enabled": true,
+  "requested": 1,
+  "unofficial": 0,
+  "cached": 0,
+  "fetched": 0,
+  "missing": 0,
+  "failed": 0,
+  "deferred": 0,
+  "elapsedS": 0.0,
+  "skipped": "stock_library"
+ },
+ "completion": {
+  "added": 17,
+  "frame": {
+   "ok": true,
+   "anchor": "body",
+   "planesFrom": "named",
+   "upAxis": "y",
+   "planeAxes": [
+    "x",
+    "z"
+   ],
+   "signs": [
+    1.0,
+    1.0
+   ],
+   "verifiedBy": 19,
+   "refinedMm": 0.03,
+   "boardTopMm": 1.531,
+   "boardBottomMm": 0.0,
+   "residualMm": 0.05
+  },
+  "visualRegistration": {
+   "ok": true,
+   "datum": "nominal_slab_midplane",
+   "planResidualMm": [
+    0.06832818675320596,
+    0.03417423962673638
+   ],
+   "dielectricThicknessMm": 1.5306000132113695,
+   "nominalThicknessMm": 1.6,
+   "nominalBottomMm": -0.03469999339431529,
+   "parts": 36
+  },
+  "bodyTriangles": 1176,
+  "reader": "json",
+  "writer": "append",
+  "renderedModelHeights": {
+   "J1": {
+    "heightMm": 9.1843,
+    "fpid": "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical",
+    "declaredModels": [
+     "${KICAD10_3DMODEL_DIR}/Connector_IDC.3dshapes/IDC-Header_2x10_P2.54mm_Vertical.step"
+    ]
+   }
+  },
+  "markings": {
+   "parts": 0,
+   "skipped": {
+    "no room for a legible line": [
+     "MK1",
+     "MK10",
+     "MK11",
+     "MK12",
+     "MK13",
+     "MK14",
+     "MK15",
+     "MK16",
+     "MK2",
+     "MK3",
+     "MK4",
+     "MK5",
+     "MK6",
+     "MK7",
+     "MK8",
+     "MK9"
+    ]
+   },
+   "ms": 7
+  },
+  "fellBackToBoardOnly": false
+ }
+}

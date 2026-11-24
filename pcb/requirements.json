@@ -1,0 +1,169 @@
+{
+  "schema": "heypcb.requirements.v1",
+  "goal": "Ultrasonic acoustic-camera microphone array with sixteen SPH0641LU4H-1 microphones in eight shared PDM pairs; an external controller supplies the clock and captures data. A central aperture accommodates a separate optical camera lens.",
+  "power": "External regulated 3.3 V through J1 pins 11 and 12",
+  "mcu": "No onboard MCU; external PDM controller",
+  "interfaces": [
+    "20-pin IDC header: eight paired PDM data outputs, external PDM clock input, 3.3 V and ground",
+    "GPIO header",
+    "camera"
+  ],
+  "actuators": [],
+  "sensors": [],
+  "envelopeMm": {
+    "width": 90,
+    "height": 90
+  },
+  "boardShape": "circle",
+  "shapeNamed": "circle",
+  "envelopeSource": "chosen working scale (provisional; not measured from the photo or stated by the user)",
+  "sizeGoal": null,
+  "containmentMm": null,
+  "mountingPatternMm": null,
+  "layers": 2,
+  "fab": null,
+  "hdi": null,
+  "fabPresetState": null,
+  "boardType": null,
+  "flex": null,
+  "budgetUsd": null,
+  "quantity": null,
+  "notes": "User confirms the optical camera connects separately to the external controller. This microphone PCB provides only its central lens aperture; no electrical camera interface or separate GPIO header is required.",
+  "notesParts": [
+    {
+      "by": "eb484d6e-8bde-4dcd-84d2-a7f4cafc2dbd",
+      "text": "User confirms the optical camera connects separately to the external controller. This microphone PCB provides only its central lens aperture; no electrical camera interface or separate GPIO header is required."
+    }
+  ],
+  "confirmed": true,
+  "layoutRequested": true,
+  "pourRequested": true,
+  "pourRefused": false,
+  "copperDiscardApproved": false,
+  "boardKind": null,
+  "artworkReference": null,
+  "referenceProduct": null,
+  "derivedFields": {
+    "envelopeMm": "chosen working scale (provisional; not measured from the photo or stated by the user)",
+    "shapeNamed": "the brief states a circle board"
+  },
+  "pictureLayout": null,
+  "look": {
+    "source": "look",
+    "version": 1,
+    "product": "ultrasonic microphone array",
+    "why": "A 90 mm circular, 1.6 mm-thick board with a centered 32 mm lens cutout, an exact 16-microphone ring, four diagonal mounting holes, and a bottom-edge IDC connector forms the acoustic camera array.",
+    "by": "inky",
+    "outline": {
+      "shape": "circle",
+      "wMm": 90.0,
+      "hMm": 90.0
+    },
+    "elements": [
+      {
+        "name": "32 mm diameter circular lens cutout",
+        "what": "other",
+        "count": 1,
+        "arrange": "single",
+        "x": 0.5,
+        "y": 0.5
+      },
+      {
+        "name": "PDM ultrasonic microphones, uniformly sp",
+        "what": "microphone",
+        "count": 16,
+        "arrange": "ring",
+        "x": 0.5,
+        "y": 0.5,
+        "radiusFrac": 0.3889
+      },
+      {
+        "name": "Upper-right M2.5 non-plated mounting hol",
+        "what": "mounting_hole",
+        "count": 1,
+        "arrange": "single",
+        "x": 0.8143,
+        "y": 0.1857
+      },
+      {
+        "name": "Upper-left M2.5 non-plated mounting hole",
+        "what": "mounting_hole",
+        "count": 1,
+        "arrange": "single",
+        "x": 0.1857,
+        "y": 0.1857
+      },
+      {
+        "name": "Lower-left M2.5 non-plated mounting hole",
+        "what": "mounting_hole",
+        "count": 1,
+        "arrange": "single",
+        "x": 0.1857,
+        "y": 0.8143
+      },
+      {
+        "name": "Lower-right M2.5 non-plated mounting hol",
+        "what": "mounting_hole",
+        "count": 1,
+        "arrange": "single",
+        "x": 0.8143,
+        "y": 0.8143
+      },
+      {
+        "name": "2x10 2.54 mm boxed IDC header, outside m",
+        "what": "header",
+        "count": 1,
+        "arrange": "single",
+        "side": "bottom",
+        "at": 0.5,
+        "orientation": "landscape"
+      }
+    ]
+  },
+  "sourceParts": null,
+  "briefChecklist": {
+    "items": [
+      {
+        "kind": "microphone",
+        "count": 16,
+        "onBoard": true,
+        "label": "Ultrasonic PDM microphones",
+        "said": "16x Knowles SPH0641LU4H-1 (or TDK InvenSense ICS-41350)",
+        "parts": [
+          "SPH0641LU4H-1",
+          "ICS-41350"
+        ]
+      },
+      {
+        "kind": "mounting_holes",
+        "count": 1,
+        "onBoard": true,
+        "label": "32 mm lens aperture",
+        "said": "Lens_Aperture_32mm_NPTH",
+        "parts": []
+      },
+      {
+        "kind": "connector",
+        "count": 1,
+        "onBoard": true,
+        "label": "20-pin IDC box header",
+        "said": "2x10 2.54mm Box Header / IDC Connector",
+        "parts": []
+      }
+    ],
+    "read": [
+      "7acf620dee8467eb",
+      "c4a31efb609fce6c",
+      "ef157700edb556e4",
+      "306af192f57e826d"
+    ],
+    "offBoard": [],
+    "at": "2026-11-01T16:29:17.591Z"
+  },
+  "statedCurrents": [],
+  "inputVoltage": null,
+  "askedFields": [],
+  "declinedFields": [],
+  "questionCount": 0,
+  "updatedAt": "2026-11-01T16:51:57.513422+00:00"
+}
