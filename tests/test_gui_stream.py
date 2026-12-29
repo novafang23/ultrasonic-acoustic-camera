@@ -1,3 +1,4 @@
+"""Tests for Protocol v2 CRC-16 streaming parser, FOV calibration, and squelched GUI overlay."""
 import os
 import subprocess
 import sys
@@ -5,80 +6,113 @@ import tempfile
 import unittest
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
-from acoustic_camera_gui import interpolate_acoustic_grid, render_acoustic_overlay
-from uart_stream_rx import AcousticFrameParser, pack_acoustic_frame
+_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(_ROOT, "dsp"))
+sys.path.insert(0, os.path.join(_ROOT, "host"))
+
+from acoustic_camera_gui import render_acoustic_overlay, simulate_beamformed_db_grid
+from beamformer_model import (
+    DEFAULT_COLS,
+    DEFAULT_ROWS,
+    FS,
+    compute_grid_delay_table,
+    decode_log2_u16_db,
+    get_mic_positions,
+    grid_angles,
+    simulate_wavefront_continuous,
+    snapshot_beamform_frame,
+)
+from camera_cal import project_acoustic_roi, roi_pixel_to_angles
+from uart_stream_rx import FRAME_SIZE, AcousticFrameParser, crc16_ccitt, pack_acoustic_frame
 
 
 class TestGUIStream(unittest.TestCase):
-    def test_packet_encoding_and_parsing(self):
+    def test_crc16_known_vector_and_v2_roundtrip(self):
+        # Standard CRC-16/CCITT-FALSE check value for ASCII "123456789" is 0x29B1
+        self.assertEqual(crc16_ccitt(b"123456789"), 0x29B1)
+
         parser = AcousticFrameParser()
-        test_energy = (np.arange(64) * 100).astype(np.uint16)
-        packet = pack_acoustic_frame(frame_id=42, grid_64=test_energy)
+        grid = (np.arange(121) * 180).astype(np.uint16)
+        pkt = pack_acoustic_frame(frame_id=42, grid_121=grid, flags=0x05)
+        self.assertEqual(len(pkt), FRAME_SIZE)
 
         frames = []
-        for byte_val in packet:
-            f = parser.feed_byte(byte_val)
+        for b in pkt:
+            f = parser.feed_byte(b)
             if f is not None:
                 frames.append(f)
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]["frame_id"], 42)
+        self.assertTrue(frames[0]["flags"]["cic_comp"])
+        self.assertFalse(frames[0]["flags"]["swap_lr"])
+        self.assertTrue(frames[0]["flags"]["bist"])
+        np.testing.assert_array_equal(frames[0]["energy"], grid)
 
-        self.assertEqual(len(frames), 1, "Failed to parse acoustic frame packet")
-        decoded_frame = frames[0]
-        self.assertEqual(decoded_frame["frame_id"], 42)
-        np.testing.assert_array_equal(decoded_frame["energy"], test_energy)
-
-    def test_parser_garbage_resync_and_bad_checksum(self):
+    def test_sliding_window_resync_with_embedded_header(self):
         parser = AcousticFrameParser()
-        good_grid = (np.arange(64) * 55 + 7).astype(np.uint16)
-        bad_pkt = bytearray(pack_acoustic_frame(frame_id=10, grid_64=good_grid))
-        bad_pkt[12] ^= 0xFF  # Corrupt payload byte -> checksum mismatch
-        good_pkt = pack_acoustic_frame(frame_id=11, grid_64=good_grid)
-
-        stream = bytes(range(25)) + bytes(bad_pkt) + b"\xAA\x55\x00" + good_pkt
+        good_grid = (np.arange(121) * 100 + 4096).astype(np.uint16)
+        good_pkt = pack_acoustic_frame(frame_id=99, grid_121=good_grid, flags=0x01)
+        # Inject a corrupted fake frame whose payload starts immediately before a REAL packet
+        fake_prefix = b"\xAA\x55\xAA\x55\x2B\x01\x01\x00" + b"\x11" * 10
+        stream = bytes(range(30)) + fake_prefix + good_pkt
         frames = parser.feed_bytes(stream)
         self.assertEqual(len(frames), 1)
-        self.assertEqual(frames[0]["frame_id"], 11)
+        self.assertEqual(frames[0]["frame_id"], 99)
         np.testing.assert_array_equal(frames[0]["energy"], good_grid)
+        self.assertGreaterEqual(parser.crc_errors, 1)
 
-    def test_acoustic_overlay_rendering(self):
-        img = np.zeros((240, 320, 3), dtype=np.uint8)
-        grid = np.zeros((8, 8))
-        grid[2, 3] = 5000.0
+    def test_squelch_keeps_background_transparent(self):
+        bg = np.full((240, 320, 3), (33, 44, 55), dtype=np.uint8)
+        quiet_grid = np.full((11, 11), 10.0)
+        comp, _ = render_acoustic_overlay(bg, quiet_grid, squelch_db=25.0, show_hud=False)
+        np.testing.assert_array_equal(comp, bg)
 
-        composite, peak = render_acoustic_overlay(img, grid, alpha=0.5)
-        self.assertEqual(composite.shape, (240, 320, 3))
-        self.assertAlmostEqual(peak[0], int(3 / 7 * 320), delta=10)
-        self.assertAlmostEqual(peak[1], int(2 / 7 * 240), delta=10)
+    def test_roi_projection_and_subpixel_peak(self):
+        roi = project_acoustic_roi(800, 600, cam_hfov_deg=62.0, cam_vfov_deg=48.0, ac_fov_deg=40.0)
+        self.assertLess(roi[2] - roi[0], 800)
+        self.assertLess(roi[3] - roi[1], 600)
+        bg = np.zeros((600, 800, 3), dtype=np.uint8)
+        grid = np.full((11, 11), 20.0)
+        grid[5, 5] = 60.0  # Exact center (0, 0)
+        _, peak = render_acoustic_overlay(bg, grid, roi_box=roi, squelch_db=25.0, show_hud=True)
+        est_t, est_p = roi_pixel_to_angles(peak, roi, ac_fov_deg=40.0)
+        self.assertAlmostEqual(est_t, 0.0, delta=0.5)
+        self.assertAlmostEqual(est_p, 0.0, delta=0.5)
 
-    def test_colormap_no_uint8_overflow(self):
-        # Monotonic 0..63 ramp across 8x8 grid on black background with alpha=1.0
-        img = np.zeros((64, 64, 3), dtype=np.uint8)
-        grid = np.arange(64, dtype=float).reshape(8, 8)
-        composite, peak = render_acoustic_overlay(img, grid, alpha=1.0, draw_crosshair=False)
-        self.assertEqual(peak, (63, 63))
+    def test_simulate_beamformed_db_grid_matches_snapshot_and_wide_fov(self):
+        sources = [(12.0, -8.0, [35_000.0], 0.25)]
+        grid_db = simulate_beamformed_db_grid(sources, fov_deg=40.0, noise_std=0.0, seed=0)
+        self.assertEqual(grid_db.shape, (DEFAULT_ROWS, DEFAULT_COLS))
+        self.assertTrue(np.all(np.isfinite(grid_db)))
 
-        # Diagonal from cold (0,0) to hot (63,63): Blue monotonic down, Red monotonic up
-        diag_b = np.diag(composite[:, :, 0])
-        diag_r = np.diag(composite[:, :, 2])
-        self.assertEqual(int(diag_b[0]), 255)
-        self.assertEqual(int(diag_r[0]), 0)
-        self.assertEqual(int(diag_b[-1]), 0)
-        self.assertEqual(int(diag_r[-1]), 255)
-        self.assertTrue(np.all(np.diff(diag_b.astype(int)) <= 0), f"Blue non-monotonic: {diag_b}")
-        self.assertTrue(np.all(np.diff(diag_r.astype(int)) >= 0), f"Red non-monotonic: {diag_r}")
+        tg, pg = grid_angles(DEFAULT_ROWS, DEFAULT_COLS, 40.0)
+        pr, pc = np.unravel_index(np.argmax(grid_db), grid_db.shape)
+        self.assertLessEqual(abs(float(tg[pc]) - 12.0), 2.5)
+        self.assertLessEqual(abs(float(pg[pr]) - (-8.0)), 2.5)
+
+        mics = get_mic_positions(16)
+        delay_table = compute_grid_delay_table(mics, rows=DEFAULT_ROWS, cols=DEFAULT_COLS, fov_deg=40.0, fs=FS)
+        arr = 0.25 * simulate_wavefront_continuous(mics, 12.0, -8.0, [35_000.0], 192, fs=FS, noise_std=0.0, seed=0)
+        arr_q = np.clip(np.round(arr * 32768.0), -131072, 131071).astype(np.int64)
+        exp_u16, _ = snapshot_beamform_frame(arr_q, delay_table, max_delay=64, integrate_len=128)
+        exp_db = decode_log2_u16_db(exp_u16).reshape(DEFAULT_ROWS, DEFAULT_COLS)
+        np.testing.assert_array_equal(grid_db, exp_db)
+
+        for wide_fov in (90.0, 150.0):
+            wide_db = simulate_beamformed_db_grid(sources, fov_deg=wide_fov, noise_std=0.0, seed=0)
+            self.assertEqual(wide_db.shape, (DEFAULT_ROWS, DEFAULT_COLS))
+            self.assertTrue(np.all(np.isfinite(wide_db)))
 
     def test_gui_headless_cli(self):
-        root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-        gui_py = os.path.join(root, "host", "acoustic_camera_gui.py")
+        gui_py = os.path.join(_ROOT, "host", "acoustic_camera_gui.py")
         with tempfile.TemporaryDirectory() as tmpdir:
-            out_png = os.path.join(tmpdir, "overlay_test.png")
+            out_png = os.path.join(tmpdir, "overlay.png")
             res = subprocess.run(
-                [sys.executable, gui_py, "--sim", "--headless-out", out_png],
+                [sys.executable, gui_py, "--sim", "--sim-broadband", "--headless-out", out_png],
                 capture_output=True, text=True,
             )
-            self.assertEqual(res.returncode, 0, f"CLI failed: {res.stderr}\n{res.stdout}")
-            self.assertTrue(os.path.exists(out_png), "Headless output PNG was not created")
-            self.assertGreater(os.path.getsize(out_png), 1000, "Headless PNG is unexpectedly empty")
+            self.assertEqual(res.returncode, 0, f"{res.stderr}\n{res.stdout}")
+            self.assertGreater(os.path.getsize(out_png), 5000)
 
 
 if __name__ == "__main__":

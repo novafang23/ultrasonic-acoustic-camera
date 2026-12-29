@@ -1,0 +1,64 @@
+// Sipeed Tang Nano 20K (GW2AR-LV18QN88C8/I7) Physical Constraints
+// Ultrasonic Acoustic Camera — 16-Channel Vogel Spiral PDM Array
+
+// 27.000 MHz Onboard Crystal Oscillator
+IO_LOC  "clk_27m" 4;
+IO_PORT "clk_27m" IO_TYPE=LVCMOS33 PULL_MODE=UP BANK_VCCIO=3.3;
+
+// Onboard User Buttons (Active-HIGH)
+IO_LOC  "btn_rst" 88;   // S1: Hardware Reset
+IO_PORT "btn_rst" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+
+IO_LOC  "btn_mode" 87;  // S2: Short press = BIST demo toggle, >1s hold = L/R swap
+IO_PORT "btn_mode" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+
+// Onboard BL616 USB-to-UART Bridge (921,600 baud 8N1)
+IO_LOC  "uart_tx" 69;
+IO_PORT "uart_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "uart_rx" 70;
+IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP BANK_VCCIO=3.3;
+
+// Status LEDs (Active-LOW)
+IO_LOC  "led[0]" 15;    // PLL Lock
+IO_LOC  "led[1]" 16;    // Frame Heartbeat
+IO_LOC  "led[2]" 17;    // UART TX Active
+IO_LOC  "led[3]" 18;    // Ultrasonic Peak Detected
+IO_LOC  "led[4]" 19;    // L/R Swap Active
+IO_LOC  "led[5]" 20;    // BIST Demo Mode Active
+IO_PORT "led[0]" IO_TYPE=LVCMOS33 DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "led[1]" IO_TYPE=LVCMOS33 DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "led[2]" IO_TYPE=LVCMOS33 DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "led[3]" IO_TYPE=LVCMOS33 DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "led[4]" IO_TYPE=LVCMOS33 DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "led[5]" IO_TYPE=LVCMOS33 DRIVE=8 BANK_VCCIO=3.3;
+
+// External Microphone Array PCB (J1 2x10 IDC Header -> Tang Nano 20K Header)
+// NOTE: Pins 25..31, 48, 49, and 77 share the Tang Nano 20K onboard 40-pin RGB LCD
+// FPC connector (LCD_HS, LCD_VS, LCD_B7..B3, LCD_DE, LCD_BL, LCD_CK). Leave the
+// RGB LCD connector empty during acoustic camera operation.
+// PDM Clock (4.8 MHz) -> J1.9 (drives SN74LVC125A buffer on array PCB)
+IO_LOC  "pdm_clk_out" 77;
+IO_PORT "pdm_clk_out" IO_TYPE=LVCMOS33 DRIVE=8 SLEW_RATE=SLOW BANK_VCCIO=3.3;
+
+// 8 DDR PDM Data Lines (16 microphones multiplexed as 8 pairs) <- J1.1..8
+IO_LOC  "pdm_data_in[0]" 25;   // J1.1  (MK1/MK2)
+IO_LOC  "pdm_data_in[1]" 26;   // J1.2  (MK3/MK4)
+IO_LOC  "pdm_data_in[2]" 27;   // J1.3  (MK5/MK6)
+IO_LOC  "pdm_data_in[3]" 28;   // J1.4  (MK7/MK8)
+IO_LOC  "pdm_data_in[4]" 29;   // J1.5  (MK9/MK10)
+IO_LOC  "pdm_data_in[5]" 30;   // J1.6  (MK11/MK12)
+IO_LOC  "pdm_data_in[6]" 31;   // J1.7  (MK13/MK14)
+IO_LOC  "pdm_data_in[7]" 48;   // J1.8  (MK15/MK16)
+IO_PORT "pdm_data_in[0]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "pdm_data_in[1]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "pdm_data_in[2]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "pdm_data_in[3]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "pdm_data_in[4]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "pdm_data_in[5]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "pdm_data_in[6]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "pdm_data_in[7]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+
+// Debug Scope Trigger (pulses 1 cycle per completed 11x11 frame)
+IO_LOC  "frame_done_dbg" 49;
+IO_PORT "frame_done_dbg" IO_TYPE=LVCMOS33 DRIVE=8 BANK_VCCIO=3.3;

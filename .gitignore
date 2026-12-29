@@ -1,8 +1,37 @@
+# Python
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
+
+# RTL simulation artifacts
 *.vvp
 *.vcd
 *.lxt2
+sim/*.hex
+
+# DSP generated temporary vectors
+dsp/out/
+
+# FPGA synthesis/PnR build outputs
+fpga/**/impl/
+fpga/**/*.fs
+fpga/**/*.json
+fpga/**/*.rpt
+fpga/**/*.log
+fpga/**/*.posp
+fpga/**/delay_rom.hex
+
+# KiCad temporary / user / backup files
+pcb/*-backups/
+pcb/.history/
+*.kicad_prl
+*.kicad_pcb-bak
+*.kicad_sch-bak
+~*.lck
+analysis/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
 .superpowers/
-files_2/e2e_*.hex
