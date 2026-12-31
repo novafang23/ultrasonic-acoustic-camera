@@ -33,8 +33,42 @@ FAB_DIR = PCB_DIR / "fab"
 GERBER_DIR = FAB_DIR / "gerbers"
 SCH_PATH = PCB_DIR / "90mm-ultrasonic-microphone-array.kicad_sch"
 PCB_PATH = PCB_DIR / "90mm-ultrasonic-microphone-array.kicad_pcb"
-KICAD_FP_DIR = pathlib.Path(r"C:\Program Files\KiCad\10.0\share\kicad\footprints")
-KICAD_CLI = pathlib.Path(r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe")
+def _resolve_kicad_cli() -> pathlib.Path:
+    env_cli = os.environ.get("KICAD_CLI")
+    if env_cli:
+        return pathlib.Path(env_cli)
+    found = shutil.which("kicad-cli")
+    if found:
+        return pathlib.Path(found)
+    for cand in (
+        pathlib.Path(r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe"),
+        pathlib.Path(r"C:\Program Files\KiCad\9.0\bin\kicad-cli.exe"),
+        pathlib.Path("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"),
+        pathlib.Path("/usr/bin/kicad-cli"),
+    ):
+        if cand.is_file():
+            return cand
+    return pathlib.Path("kicad-cli")
+
+
+def _resolve_kicad_fp_dir(kicad_cli: pathlib.Path) -> pathlib.Path:
+    env_fp = os.environ.get("KICAD_FP_DIR")
+    if env_fp:
+        return pathlib.Path(env_fp)
+    candidates = [
+        kicad_cli.parent.parent / "share" / "kicad" / "footprints",
+        pathlib.Path(r"C:\Program Files\KiCad\10.0\share\kicad\footprints"),
+        pathlib.Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"),
+        pathlib.Path("/usr/share/kicad/footprints"),
+    ]
+    for cand in candidates:
+        if cand.is_dir():
+            return cand
+    return candidates[0]
+
+
+KICAD_CLI = _resolve_kicad_cli()
+KICAD_FP_DIR = _resolve_kicad_fp_dir(KICAD_CLI)
 
 sys.path.insert(0, str(REPO_ROOT / "dsp"))
 import beamformer_model as bm  # noqa: E402
@@ -614,20 +648,6 @@ def _seg_pt_dist(px, py, x1, y1, x2, y2):
     return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
 
 
-def _seg_bbox_dist(x1, y1, x2, y2, xmin, ymin, xmax, ymax):
-    # Check segment endpoints/samples quickly for stamping
-    steps = max(1, int(math.ceil(math.hypot(x2 - x1, y2 - y1) / 0.125)))
-    for k in range(steps + 1):
-        t = k / steps
-        x = x1 + t * (x2 - x1)
-        y = y1 + t * (y2 - y1)
-        dx = max(xmin - x, 0.0, x - xmax)
-        dy = max(ymin - y, 0.0, y - ymax)
-        if dx * dx + dy * dy == 0.0:
-            return 0.0
-    return 1.0
-
-
 def inject_stackup_sexpr(pcb_path: pathlib.Path):
     """Inject authentic JLC04081H-3313 4-layer 0.8 mm stackup block for KiCad & EMC analyzers."""
     txt = pcb_path.read_text(encoding="utf-8")
@@ -680,7 +700,6 @@ class BitmaskGridRouter:
         self.n_cells = self.GW * self.GH
         self.forbid = [array.array("I", [0]) * self.n_cells, array.array("I", [0]) * self.n_cells]
         self.via_forbid = array.array("I", [0]) * self.n_cells
-        self.net_cells = [{}, {}]  # per-layer dict? actually list of set of (l, ix, iy)
         self.net_term_cells = {nm: set() for nm in self.net_names}
         self.segs = []      # (x1, y1, x2, y2, w, lyr_idx, net_name)
         self.vias = []      # (x, y, net_name)
@@ -1339,23 +1358,6 @@ def build_pcb(comps, sheet_uuid):
         router.add_seg(rp[0], rp[1], ex, rp[1], W_SIG, 0, cname)
         r_esc[cname] = (ex, rp[1])
 
-    # Helper to route a point-to-Steiner-tree net and stitch exact endpoints
-    def route_pair_and_stitch(net_name, p_a, lyr_a, targets_grid, w=W_SIG, prefer_lyr0=False, via_cost=55):
-        s_pt, s_l, e_pt, e_l = router.route_to_targets(
-            net_name, [(p_a[0], p_a[1], lyr_a)], targets_grid,
-            w=w, prefer_lyr0=prefer_lyr0, via_cost=via_cost,
-        )
-        router.add_seg(p_a[0], p_a[1], s_pt[0], s_pt[1], w, s_l, net_name)
-        return (s_pt, s_l, e_pt, e_l)
-
-    def route_p2p(net_name, p_a, lyr_a, p_b, lyr_b, w=W_SIG, prefer_lyr0=False, via_cost=55, max_exp=200000):
-        s_pt, s_l, e_pt, e_l, _ = router.route_to_targets(
-            net_name, [(p_a[0], p_a[1], lyr_a)], [(p_b[0], p_b[1], lyr_b)],
-            w=w, prefer_lyr0=prefer_lyr0, via_cost=via_cost, max_exp=max_exp,
-        )
-        router.add_seg(p_a[0], p_a[1], s_pt[0], s_pt[1], w, s_l, net_name)
-        router.add_seg(p_b[0], p_b[1], e_pt[0], e_pt[1], w, e_l, net_name)
-
     def route_prim_steiner(net_name, root_pt, nodes, w=W_SIG, via_cost=30):
         """Connect `root_pt` to all `nodes` using greedy nearest-first Steiner tree."""
         bit = 1 << router.net_id[net_name]
@@ -1555,6 +1557,11 @@ def build_pcb(comps, sheet_uuid):
 
 
 def export_fab_package(comps):
+    if not KICAD_CLI.is_file() and shutil.which(str(KICAD_CLI)) is None:
+        raise FileNotFoundError(
+            f"kicad-cli not found at {KICAD_CLI}; add kicad-cli to PATH or set KICAD_CLI"
+        )
+
     if GERBER_DIR.exists():
         shutil.rmtree(GERBER_DIR)
     GERBER_DIR.mkdir(parents=True, exist_ok=True)
@@ -1564,7 +1571,7 @@ def export_fab_package(comps):
         "--layers", "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.SilkS,B.SilkS,F.Mask,B.Mask,Edge.Cuts",
         "--output", str(GERBER_DIR) + os.sep,
         str(PCB_PATH),
-    ], check=False)
+    ], check=True)
 
     subprocess.run([
         str(KICAD_CLI), "pcb", "export", "drill",
@@ -1572,11 +1579,15 @@ def export_fab_package(comps):
         "--excellon-separate-th", "--generate-map", "--map-format", "gerberx2",
         "--output", str(GERBER_DIR) + os.sep,
         str(PCB_PATH),
-    ], check=False)
+    ], check=True)
+
+    gerber_files = sorted(p for p in GERBER_DIR.iterdir() if p.is_file())
+    if not gerber_files:
+        raise RuntimeError(f"Gerber export produced no files in {GERBER_DIR}")
 
     zip_path = FAB_DIR / "90mm-ultrasonic-microphone-array-gerbers.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for p in sorted(GERBER_DIR.iterdir()):
+        for p in gerber_files:
             zf.write(p, p.name)
 
     grouped = {}
@@ -1604,12 +1615,13 @@ def export_fab_package(comps):
             "--side", side, "--width", "1400", "--height", "1400",
             "--quality", "high", "--background", "opaque",
             "-o", str(FAB_DIR / out_name), str(PCB_PATH),
-        ], check=False)
+        ], check=True)
 
     for src, dst in [("preview_top.png", "pcb_top.png"), ("preview_bottom.png", "pcb_bottom.png")]:
         if (FAB_DIR / src).is_file():
             shutil.copy(FAB_DIR / src, REPO_ROOT / "docs" / "images" / dst)
     print(f"Exported fab package to {FAB_DIR}")
+    print("NOTE: CPL_JLCPCB.csv uses raw KiCad footprint rotations — verify pin-1 orientation for MK1..16, U1, and D1..3 in JLCPCB's 3D DFM viewer before ordering.")
 
 
 def main():

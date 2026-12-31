@@ -37,8 +37,10 @@ oss: rom
 	cp $(ROM) impl/delay_rom.hex
 	yosys -p "read_verilog $(RTL); synth_gowin -top $(TOP) -json impl/$(TOP).json"
 	nextpnr-himbaechel --json impl/$(TOP).json --write impl/$(TOP)_pnr.json \
-		--device $(DEVICE) --vopt family=$(FAMILY) --vopt cst=$(CST) --freq 96
-	gowin_pack -d $(FAMILY) -o impl/acoustic_camera_tn20k.fs impl/$(TOP)_pnr.json
+		--device $(DEVICE) --vopt family=$(FAMILY) --vopt cst=$(CST) \
+		--pre-pack oss_constraints.py --freq 96
+	gowin_pack -d $(FAMILY) --sspi_as_gpio --mspi_as_gpio --ready_as_gpio --done_as_gpio \
+		-o impl/acoustic_camera_tn20k.fs impl/$(TOP)_pnr.json
 
 flash-oss:
 	openFPGALoader -b tangnano20k -f impl/acoustic_camera_tn20k.fs

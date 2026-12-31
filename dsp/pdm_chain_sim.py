@@ -182,7 +182,7 @@ def main():
         rj = rejection_db(y, TONES)
         results[N] = (c, y)
         print(
-            f" {N} |   {1 + 3 * N:2d}     |    {inband_snr_db(y):6.1f}    |"
+            f" {N} |   {2 + 3 * N:2d}     |    {inband_snr_db(y):6.1f}    |"
             f"   {rj[3000]:6.1f}    |    {rj[15000]:6.1f}    | {sats}"
         )
 
