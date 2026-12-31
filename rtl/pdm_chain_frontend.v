@@ -248,7 +248,7 @@ module pdm_chain_frontend #(
                                                      wb_shr[17:0];
     wire               _unused_ok     = &{1'b0, sec0_mac_final[13:0], wb_mac[13:0], s0_maj[16], SEC1_B0};
 
-    wire [4:0]  state_addr_r = tdm_start ? 5'd0 : {sec_idx, ch_idx};
+    wire [4:0]  state_addr_r = {sec_idx, ch_idx};
     wire        sec0_we      = tdm_active && !sec_idx && (step == 3'd4);
     wire        state_we     = wb_pending || sec0_we;
     wire [4:0]  state_addr_w = wb_pending ? {1'b1, wb_ch_idx} : {1'b0, ch_idx};
@@ -386,6 +386,7 @@ module pdm_chain_frontend #(
                                 sec_idx    <= 1'b0;
                                 if (ch_idx == 4'd15) begin
                                     tdm_active <= 1'b0;
+                                    ch_idx     <= 4'd0;
                                 end else begin
                                     ch_idx <= ch_idx + 4'd1;
                                     xn_reg <= {biquad_in_sample[ch_idx + 4'd1], 4'b0000};
@@ -410,9 +411,9 @@ module pdm_chain_frontend #(
     always @(posedge clk_96m) begin
         if (!rst_n) begin
             // Sync reset matches rest of module (keeps Verilator SYNCASYNCNET clean)
-        end else if (!clr_active && tdm_start && tdm_active) begin
-            $display("FATAL: pdm_chain_frontend TDM overrun (tdm_start while tdm_active, ch=%0d sec=%0d step=%0d)",
-                     ch_idx, sec_idx, step);
+        end else if (!clr_active && tdm_start && (tdm_active || ({sec_idx, ch_idx} != 5'd0))) begin
+            $display("FATAL: pdm_chain_frontend TDM overrun/addr error (tdm_active=%0d ch=%0d sec=%0d step=%0d)",
+                     tdm_active, ch_idx, sec_idx, step);
             $finish;
         end
     end

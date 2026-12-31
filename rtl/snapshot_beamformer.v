@@ -184,7 +184,7 @@ module snapshot_beamformer #(
 
     wire [35:0] sq_prod = bs_18_reg * bs_18_reg;
     wire signed [21:0] beam_sum_full = acc_sum + {{4{ram_rdata[DATA_WIDTH-1]}}, ram_rdata};
-    wire _unused_ok = &{1'b0, beam_sum_full[3:0], shifted_pwr_r[35:10], sh_amt_full[5]};
+    wire _unused_ok = &{1'b0, beam_sum_full[3:0], shifted_pwr_r[35:10], sh_amt_full[5], grp_nz_reg[0]};
 
     always @(posedge clk_96m) begin
         if (!rst_n) begin
