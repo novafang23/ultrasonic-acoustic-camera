@@ -1,0 +1,191 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-sim:
+    name: Python Tests, RTL Sims & Verilator Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install system HDL tools (Icarus Verilog & Verilator)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends iverilog verilator
+
+      - name: Install Python dependencies (headless OpenCV for CI)
+        run: |
+          python -m pip install --upgrade pip
+          grep -v '^opencv-python' requirements.txt > /tmp/requirements-ci.txt
+          echo 'opencv-python-headless>=4.9' >> /tmp/requirements-ci.txt
+          pip install -r /tmp/requirements-ci.txt
+
+      - name: Compile-check Python sources
+        run: |
+          python -m py_compile \
+            dsp/beamformer_model.py \
+            dsp/cic_droop_comp.py \
+            dsp/pdm_chain_sim.py \
+            dsp/generate_assets.py \
+            host/acoustic_camera_gui.py \
+            host/camera_cal.py \
+            host/uart_stream_rx.py \
+            pcb/rebuild_pcb.py \
+            sim/verify_all.py \
+            fpga/tang_nano_20k/oss_constraints.py
+
+      - name: Lint RTL with Verilator (-Wall)
+        run: |
+          verilator --lint-only -Wall --top-module acoustic_camera_top \
+            rtl/acoustic_camera_top.v \
+            rtl/pdm_rx.v \
+            rtl/synth_pdm_bist.v \
+            rtl/pdm_chain_frontend.v \
+            rtl/cic_compensator.v \
+            rtl/biquad_state_ram.v \
+            rtl/snapshot_beamformer.v \
+            rtl/uart_frame_tx.v
+
+          cat <<'EOF' > /tmp/rpll_stub.v
+          /* verilator lint_off UNUSED */
+          module rPLL #(
+              parameter FCLKIN="27", DYN_IDIV_SEL="false", IDIV_SEL=0,
+              parameter DYN_FBDIV_SEL="false", FBDIV_SEL=0, DYN_ODIV_SEL="false",
+              parameter ODIV_SEL=8, PSDA_SEL="0000", DYN_DA_EN="false",
+              parameter DUTYDA_SEL="1000", CLKOUT_FT_DIR=1'b1, CLKOUTP_FT_DIR=1'b1,
+              parameter CLKOUT_DLY_STEP=0, CLKOUTP_DLY_STEP=0, CLKFB_SEL="internal",
+              parameter CLKOUT_BYPASS="false", CLKOUTP_BYPASS="false",
+              parameter CLKOUTD_BYPASS="false", DYN_SDIV_SEL=2,
+              parameter CLKOUTD_SRC="CLKOUT", CLKOUTD3_SRC="CLKOUT",
+              parameter DEVICE="GW2AR-18C"
+          )(
+              output CLKOUT, LOCK, CLKOUTP, CLKOUTD, CLKOUTD3,
+              input RESET, RESET_P, CLKIN, CLKFB,
+              input [5:0] FBDSEL, IDSEL, ODSEL,
+              input [3:0] PSDA, DUTYDA, FDLY
+          );
+              assign CLKOUT = CLKIN;
+              assign LOCK = 1'b1;
+              assign CLKOUTP = 1'b0;
+              assign CLKOUTD = 1'b0;
+              assign CLKOUTD3 = 1'b0;
+          endmodule
+          /* verilator lint_on UNUSED */
+          EOF
+
+          verilator --lint-only -Wall --top-module tang_nano_20k_top \
+            /tmp/rpll_stub.v \
+            rtl/tang_nano_20k_top.v \
+            rtl/tang_nano_20k_pll.v \
+            rtl/acoustic_camera_top.v \
+            rtl/pdm_rx.v \
+            rtl/synth_pdm_bist.v \
+            rtl/pdm_chain_frontend.v \
+            rtl/cic_compensator.v \
+            rtl/biquad_state_ram.v \
+            rtl/snapshot_beamformer.v \
+            rtl/uart_frame_tx.v
+
+      - name: Run standalone RTL simulations (sim/verify_all.py)
+        run: python sim/verify_all.py
+
+      - name: Run Python unit & integration test suite
+        run: python -m unittest discover -s tests -v
+
+  fpga-oss-build:
+    name: Tang Nano 20K OSS Bitstream (Yosys + nextpnr-himbaechel + Apicula)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (for delay_rom.hex generator)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install NumPy for ROM generation
+        run: python -m pip install --no-cache-dir "numpy>=1.26"
+
+      - name: Resolve latest OSS CAD Suite Linux x64 release
+        id: oss_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, urllib.request
+          req = urllib.request.Request(
+              "https://api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/latest",
+              headers={"Accept": "application/vnd.github+json", "User-Agent": "pdm-microphone-ci"},
+          )
+          tok = os.environ.get("GH_TOKEN")
+          if tok:
+              req.add_header("Authorization", f"Bearer {tok}")
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              data = json.load(resp)
+          tag = data["tag_name"]
+          url = next(
+              a["browser_download_url"]
+              for a in data["assets"]
+              if "linux-x64" in a["name"] and a["name"].endswith(".tgz")
+          )
+          print(f"tag={tag}")
+          print(f"url={url}")
+          PY
+
+      - name: Cache OSS CAD Suite
+        id: oss_cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-linux-x64-${{ steps.oss_release.outputs.tag }}
+
+      - name: Download & extract OSS CAD Suite
+        if: steps.oss_cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "${{ steps.oss_release.outputs.url }}" -o /tmp/oss-cad-suite.tgz
+          sudo mkdir -p /opt
+          sudo tar -xzf /tmp/oss-cad-suite.tgz -C /opt
+          rm -f /tmp/oss-cad-suite.tgz
+
+      - name: Build Tang Nano 20K OSS bitstream & capture utilization
+        run: |
+          export PATH="/opt/oss-cad-suite/bin:$PATH"
+          make -C fpga/tang_nano_20k oss 2>&1 | tee /tmp/oss_build.log
+          test -s fpga/tang_nano_20k/impl/acoustic_camera_tn20k.fs
+
+      - name: Publish FPGA utilization & timing to GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Tang Nano 20K (GW2AR-LV18QN88C8/I7) OSS Build Report"
+            echo ""
+            echo '```text'
+            grep -E "Device utilisation:|LUT4|DFF|BSRAM|ALU|MULT|PLL|Info: Max frequency for clock|Info: Program finished" /tmp/oss_build.log || tail -n 60 /tmp/oss_build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bitstream & build log artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tang-nano-20k-oss-bitstream
+          path: |
+            fpga/tang_nano_20k/impl/acoustic_camera_tn20k.fs
+            /tmp/oss_build.log
+          retention-days: 14
