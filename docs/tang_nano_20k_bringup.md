@@ -7,7 +7,7 @@ Constraint source of truth: [`fpga/tang_nano_20k/acoustic_camera.cst`](../fpga/t
 
 ## 1. Array Header `J1` ↔ Tang Nano 20K Wiring
 
-All signals are **3.3 V LVCMOS**. Keep the 20-pin IDC ribbon cable as short as practical (`<= 15 cm` recommended) to preserve 4.8 MHz PDM edge integrity and keep ground loops small.
+All signals are **3.3 V LVCMOS**. Because Rev 2.0 `J1` places `DATA_0..7` and `PDM_CLK_IN` on consecutive ribbon conductors `1..9` (non-interleaved GND), keep the Rev 2.0 20-pin IDC ribbon cable **`<= 10 cm`** (or use twisted signal-ground pairs) to limit mutual crosstalk and ground-loop inductance; Rev 2.1 should interleave GND on every alternate row.
 
 > **Shared 40-Pin RGB LCD Connector Warning:** Pins `25–31`, `48`, `49`, and `77` are hardwired in parallel to the Tang Nano 20K onboard **40-pin RGB LCD FPC connector** (`LCD_HS`, `LCD_VS`, `LCD_B7..B3`, `LCD_DE`, `LCD_BL`, `LCD_CK`). Do **not** attach an RGB LCD panel while operating the acoustic camera array.
 
@@ -75,7 +75,7 @@ make -C fpga/tang_nano_20k oss
 make -C fpga/tang_nano_20k flash-oss
 ```
 
-Both flows target `GW2AR-LV18QN88C8/I7` (`GW2A-18C`), constrain `clk_96m` and `pdm_clk` via [`fpga/tang_nano_20k/acoustic_camera.sdc`](../fpga/tang_nano_20k/acoustic_camera.sdc), and program via `openFPGALoader -b tangnano20k`.
+Both flows target `GW2AR-LV18QN88C8/I7` (`GW2A-18C`), enable dual-purpose GPIO pins (`SSPI`/`MSPI`/`READY`/`DONE`), and program via `openFPGALoader -b tangnano20k`. Gowin EDA constrains `clk_27m`, `clk_96m`, `pdm_clk`, and async I/O false paths via [`fpga/tang_nano_20k/acoustic_camera.sdc`](../fpga/tang_nano_20k/acoustic_camera.sdc); the open-source `nextpnr-himbaechel` flow applies `clk_27m`/`clk_96m` constraints via [`fpga/tang_nano_20k/oss_constraints.py`](../fpga/tang_nano_20k/oss_constraints.py) (`--pre-pack`) plus `--freq 96`.
 
 ---
 
@@ -101,7 +101,10 @@ You can verify the complete FPGA DSP chain, beamformer, UART CRC-16 framing, and
 2. **Power Rail Check (`TP2` / `TP3`):** Connect `3.3 V` with current limit set to `100 mA`. Expect idle draw well below `50 mA` (16× `SPH0641LU4H-1` + `SN74LVC125A`). Verify ripple `< 50 mVpp` on `TP2`.
 3. **PDM Clock Check (`TP1`):** Scope `TP1` relative to `TP3` (`GND`). Expect a clean `4.800 MHz` square wave (`3.3 V` swing, minimal overshoot thanks to `SLEW_RATE=SLOW` and `33 Ω` `R1..R4`).
 4. **PDM Data Activity (`TP4`):** Probe `TP4` (`DATA_0`) while snapping fingers or playing a 35–40 kHz chirp. Expect tri-state/DDR switching synchronous to `4.8 MHz` edges.
-5. **`SPH0641LU4H-1` `SELECT` Polarity Verification (Mandatory):** Compare the physical beamformed image against a known ultrasonic emitter (e.g., 40 kHz piezo transducer) placed off-axis at `(+15°, 0°)`:
-   - Press **`l`** in the GUI (sends `'s'` to FPGA) or hold **`S2 > 1 s`** to flip `swap_lr_en` (`LED4`).
-   - Confirm against the official **Knowles `SPH0641LU4H-1` Rev B datasheet (`C2879853.pdf`)** whether `SELECT = GND` drives on the rising or falling clock edge, and lock the correct default in `rtl/pdm_rx.v` (`SWAP_LR`) if inverted.
-6. **Optical Alignment:** Center the UVC camera lens inside the Ø 32 mm cutout and adjust FOV/offset in `host/camera_cal.py` if using a lens other than `40°` horizontal FOV.
+5. **`SPH0641LU4H-1` `SELECT` Polarity & Startup Verification:**
+   - Note that the microphones require tens of milliseconds after `PDM_CLK` starts to settle, so ignore the first few frames right after power-on.
+   - RTL defaults to `SWAP_LR = 1` to match the Knowles `SPH0641LU4H-1` Rev B datasheet (`SELECT = GND` even channels drive on the falling clock edge / LOW phase; `SELECT = VDD` odd channels drive on the rising clock edge / HIGH phase). Verify against a known off-axis ultrasonic emitter (e.g., 40 kHz piezo at `(+15°, 0°)`); press **`l`** in the GUI (sends `'s'` to FPGA) or hold **`S2 > 1 s`** to toggle `swap_lr_en` (`LED4`) if needed.
+   - If high ribbon/ESD capacitance pushes microphone `t_DV` past `~79 ns`, step `SAMPLE_TAP` in `rtl/pdm_rx.v` / `rtl/tang_nano_20k_top.v` from `11` (`93.8 ns`) to `12` (`104.2 ns`, up to `14` supported via modulo-20 wraparound).
+6. **Optical Alignment & Squelch Calibration:**
+   - Mount the UVC camera **behind `F.Cu` looking forward through the Ø 32 mm cutout** so the smooth `B.Cu` acoustic baffle faces the target scene and camera image-up points away from the bottom `J1` tab. Pass `--cam-hfov` / `--cam-vfov` matching your lens (16:9 cameras are automatically center-cropped to 4:3 without stretching).
+   - Default GUI squelch (`30 dB`, adjustable live with `-` / `+`) and FPGA `LED3` peak threshold (`~33 dB`) are uncalibrated starting values — tune `--squelch` against your measured room background noise floor on bring-up.

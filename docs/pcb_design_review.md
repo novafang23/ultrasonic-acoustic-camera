@@ -16,11 +16,12 @@ Generated deterministically by [`pcb/rebuild_pcb.py`](../pcb/rebuild_pcb.py) usi
 | `dielectric 1` | 3313 Prepreg ($\varepsilon_r = 4.1$) | `0.100 mm` | Controlled-impedance reference dielectric | — |
 | `In1.Cu` | Copper (0.5 oz) | `0.0152 mm` | **Solid unbroken GND reference plane (zero traces)** | `83.5%` |
 | `dielectric 2` | FR4 Core ($\varepsilon_r = 4.4$) | `0.500 mm` | Mechanical rigidity & core isolation | — |
-| `In2.Cu` | Copper (0.5 oz) | `0.0152 mm` | `0.18 mm` (~`50 Ω`) `DATA_0..7` & `PDM_CLK_A..D` buses + `VDD` tree | `77.7%` |
+| `In2.Cu` | Copper (0.5 oz) | `0.0152 mm` | `0.18 mm` (~`43 Ω` offset stripline) `DATA_0..7` & `PDM_CLK_A..D` buses + `VDD` tree | `77.7%` |
 | `dielectric 3` | 3313 Prepreg ($\varepsilon_r = 4.1$) | `0.100 mm` | Controlled-impedance reference dielectric | — |
 | `B.Cu` | Copper (1 oz) | `0.035 mm` | **Solid unbroken GND acoustic baffle & EMI shield (zero traces)** | `83.5%` |
 
-- **Microstrip Impedance:** `0.18 mm` signal trace width over `0.10 mm` 3313 prepreg ($\varepsilon_r = 4.1$) yields approximately **`50 Ω`** single-ended impedance (matching the `4.8 MHz` PDM clock harmonic edges and `33 Ω` series source termination).
+- **Trace Impedance:** On `F.Cu` (`0.035 mm` Cu over `0.10 mm` 3313 prepreg, $\varepsilon_r = 4.1$), `0.18 mm` traces form an ~`45 Ω` microstrip. On `In2.Cu` (`0.0152 mm` Cu sandwiched `0.10 mm` above `B.Cu` GND and `0.50 mm` below `In1.Cu` GND), `0.18 mm` traces form an **~`43 Ω` offset stripline** — well-matched to the `4.8 MHz` PDM clock harmonic edges with `33 Ω` series source termination.
+- **Physical Camera Mounting Orientation:** Mount the PCB with the smooth **`B.Cu` acoustic baffle facing forward toward the target scene** and components/`J1` on `F.Cu` facing back toward the operator/FPGA, with the UVC camera lens behind `F.Cu` looking forward through the Ø 32 mm cutout and image-up pointing away from the bottom `J1` connector tab.
 - **Acoustic Port Physics:** `0.65 mm` NPTH ports through the `0.8 mm` board form short, wide Helmholtz cavities whose resonant frequency sits well above the `25–45 kHz` ultrasonic operating band, minimizing acoustic roll-off and phase distortion across the 16 channels.
 - **Vogel Spiral Accuracy:** All 16 `MK1..MK16` acoustic port centers match `dsp/beamformer_model.py:get_vogel_spiral_positions(16)` within **`<= 0.01 mm`**, verified automatically by `tests/test_pcb_drc.py`.
 
@@ -61,6 +62,7 @@ Generated deterministically by [`pcb/rebuild_pcb.py`](../pcb/rebuild_pcb.py) usi
 - **`GP-001` (EMC warning):** `DATA_5` shows `92.3%` reference-plane coverage over `44.6 mm` due to standard via/pad anti-pad clearances near the `D2`/`J1` cluster (no plane splits; `0` `PS-002` cross-analysis findings).
 - **`RP-001` (EMC info on `DATA_1`):** Single low-edge-rate data via transition sits marginally outside `1.0 mm` of a GND stitching via (`79/80` signal vias stitched `<= 0.98 mm`; `info` severity only; all clock nets have `0` `RP-001` findings).
 - **`EE-001` (EMC info):** Standard board-cavity resonance note (`748 MHz` fundamental for `90×99 mm` FR4).
+- **Rev 2.0 `J1` Ribbon Crosstalk Note:** `J1` places `DATA_0..7` and `PDM_CLK_IN` on consecutive ribbon pins `1..9` with GND on pin `10` and pins `13..20`. Keep the Rev 2.0 IDC ribbon `<= 10 cm` (or use twisted signal-GND pairs); Rev 2.1 should interleave GND on every alternate row.
 
 ---
 
@@ -76,7 +78,7 @@ All ready-to-upload files are located in [`pcb/fab/`](../pcb/fab):
 2. **SMT Assembly (Top Side Only):**
    - BOM: [`pcb/fab/BOM_JLCPCB.csv`](../pcb/fab/BOM_JLCPCB.csv)
    - CPL / Pick-and-Place: [`pcb/fab/CPL_JLCPCB.csv`](../pcb/fab/CPL_JLCPCB.csv)
-   - `J1` (`BH254V-20P`) is THT and intentionally excluded from `CPL_JLCPCB.csv` for manual soldering (or select JLCPCB THT hand-soldering service).
+   - `J1` (`BH254V-20P`) is THT and intentionally excluded from `CPL_JLCPCB.csv` for manual soldering (note this in JLCPCB assembly order comments so their DFM tool does not flag the missing CPL row, or select JLCPCB THT hand-soldering).
    - **Important:** Visually verify pin-1 orientation on `MK1..MK16`, `U1`, and `D1..D3` in JLCPCB's DFM preview before confirming production.
 
 ---

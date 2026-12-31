@@ -1,5 +1,9 @@
 # Ultrasonic Acoustic Camera (Tang Nano 20K + 4-Layer Vogel Spiral Array)
 
+<!-- Replace <OWNER>/<REPO> after pushing to GitHub to activate the live CI badge -->
+[![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 An open-source, **~$65 BOM** 16-channel ultrasonic acoustic imager that visualizes compressed-air leaks, corona discharges, and bearing faults (25–45 kHz) overlaid in real time on optical video — built around a **Sipeed Tang Nano 20K (`GW2AR-LV18QN88C8/I7`)** FPGA and a custom **4-layer 0.8 mm JLCPCB (`JLC04081H-3313`)** Vogel Golden-Angle Spiral MEMS array PCB.
 
 By comparison, commercial handheld acoustic imagers (e.g., Fluke ii900) typically retail near **$20,000**.
@@ -44,11 +48,11 @@ flowchart LR
 | **PDM Clock / Sample Rate** | `4.8 MHz` (`96 MHz / 20`, DDR stereo) → `600 kHz` decimated PCM (`R = 8`) |
 | **DSP Frontend** | 4th-order pipelined CIC + zero-DSP 3-tap CSD compensator (`[-11, 86, -11]/64`, `0.002 dB` ripple) + 2-section 25–45 kHz Butterworth DF-I biquad (`Q3.14`) |
 | **TDM Schedule** | 1-DSP time-multiplexed across 16 ch × 2 sections, exact `160`-cycle initiation interval (`160/160` cycles @ `96 MHz` / `600 kHz`, `0` spare cycles) + `32`-cycle warm-reset RAM clear |
-| **Beamformer** | Zero-rolling-shutter Capture-Freeze-Compute, `4096×18` BSRAM (`4× 18 Kb` blocks), `11×11` odd grid (`40°` FOV, exact `(0°, 0°)` center at index `60`, `max_delay = 57` samples) |
+| **Beamformer & Buffers** | Zero-rolling-shutter Capture-Freeze-Compute (`ST_SYNC_CAP` channel-aligned), `4096×18` `sample_ram` (`4× 18 Kb` BSRAM) + `121×112` `delay_rom` (`13.55 Kb`, up to `4× 18 Kb` BSRAMs or distributed ROM) + `256×16` `uart_frame_tx` ping-pong buffer (`1× 18 Kb` BSRAM), `11×11` odd grid (`40°` FOV, exact `(0°, 0°)` center at index `60`, `max_delay = 57` samples) |
 | **Dynamic Range** | 16-bit Mitchell log2-float encoder (`0.0042 dB` worst-case float-decoded error; `< 0.27 dB` raw linear Mitchell log2, over `> 108 dB` range) |
 | **Telemetry Link** | Protocol v2 (`252` bytes/frame, `uint16 LE` CRC-16/CCITT-FALSE) over onboard BL616 USB-UART @ `921,600` baud 8N1 |
 | **Compute Throughput** | ~326 raw frames/s from beamformer pipeline (`0.32 ms` capture + `2.75 ms` 121-pixel sweep = `3.07 ms`/frame); `921,600` baud UART supports up to `~366 FPS` (`2.73 ms`/frame), so sustained streaming is beamformer-paced (`~326 FPS`) |
-| **DSP Block Usage** | 2× 18×18 multipliers (1× TDM biquad + 1× beamformer squarer) |
+| **DSP Block Usage** | 2× native `18×18` multipliers (1× true `18×18` TDM biquad + 1× `18×18` beamformer squarer) |
 | **Standalone BIST** | On-chip 16-channel 35 kHz synthetic Vogel spiral PDM wavefront (`rtl/synth_pdm_bist.v`) for zero-hardware demos |
 
 ---
@@ -97,8 +101,8 @@ make -C fpga/tang_nano_20k oss flash-oss          # Open-source Yosys + nextpnr-
 
 | Suite / Tool | Result | Notes |
 | :--- | :--- | :--- |
-| `python -m unittest discover -s tests -v` | **31 / 31 PASSED** (0 skipped, 0 failures, 0 errors) | Covers Vogel spiral continuous wavefront physics, CIC droop comp, Mitchell log2-u16 accuracy, UART v2 CRC-16 resync, Tang Nano 20K PLL/reset/CST/SDC checks, PCB geometry/fab checks, and full RTL + KiCad + EMC runs |
-| `python sim/verify_all.py` (Icarus Verilog) | **ALL PASSED** | `tb_frontend.v` (`ENABLE_CIC_COMP=0` & `1`, bit-exact) + `tb_beamformer.v` (11×11 snapshot on-axis) + `tb_system_e2e.v` (DDR PDM → CRC-16 UART → Python GUI parser) |
+| `python -m unittest discover -s tests -v` | **40 / 40 PASSED** *(39 + 1 skipped without KiCad 10)* | Covers Vogel spiral continuous wavefront physics, CIC droop comp, Mitchell log2-u16 accuracy, UART v2 CRC-16 resync, Tang Nano 20K PLL/reset/CST/SDC/OSS/BSRAM/coeff checks, modulo-20 `pdm_rx` tap & multi-frame `ST_SYNC_CAP` sims, crosshair-to-heatmap alignment & threaded serial reader, PCB geometry/fab/hygiene, and full RTL + KiCad ERC/DRC/EMC (note: external KiCad/EMC analyzer scripts run only when installed alongside KiCad 10) |
+| `python sim/verify_all.py` (Icarus Verilog) | **ALL PASSED** | `tb_frontend.v` (`ENABLE_CIC_COMP=0` & `1`, bit-exact, 1-adder/cycle CIC) + `tb_beamformer.v` (11×11 on-axis pixel 60 & off-axis pixel 85) + `tb_system_e2e.v` (datasheet-correct DDR PDM `SWAP_LR=1` → CRC-16 UART → Python GUI parser) |
 | KiCad 10 ERC (`--severity-all`) | **0 errors** | 37 style-only `lib_symbol_mismatch` warnings against default KiCad 10 symbol styling; 0 electrical errors |
 | KiCad 10 DRC (`--schematic-parity`) | **0 copper / clearance / silk / hole / thermal / unconnected / parity errors** | 16 intentional `lib_footprint_mismatch` warnings on `MK1..MK16` due to Knowles-specified `Ø0.65 mm` acoustic port drill (default library uses `0.50 mm`) |
 | Gerber Completeness (`analyze_gerbers.py`) | **11 / 11 layers + PTH/NPTH complete (`0` errors)** | 1 benign `GR-004` heuristic note (140 SMD paste flashes = 100% of SMD pads vs 417 total copper flashes including vias, PTH, TP, and fiducials) |
@@ -113,6 +117,7 @@ make -C fpga/tang_nano_20k oss flash-oss          # Open-source Yosys + nextpnr-
 - [`docs/architecture.md`](docs/architecture.md) — Vogel spiral math, fixed-point DSP chain, 160-cycle TDM schedule, snapshot beamformer, Mitchell log2-float format, UART Protocol v2 wire spec, and optical calibration
 - [`docs/tang_nano_20k_bringup.md`](docs/tang_nano_20k_bringup.md) — Exact `J1` ↔ Tang Nano 20K pinout, Gowin/OSS build & flash commands, LED/button/UART controls, standalone BIST walkthrough, and bring-up checklist
 - [`docs/pcb_design_review.md`](docs/pcb_design_review.md) — Formal 4-layer `JLC04081H-3313` design review, impedance & Helmholtz port math, Rev 1.0 vs Rev 2.0 comparison, JLCPCB ordering guide, and datasheet disclosures
+- [`CHANGELOG.md`](CHANGELOG.md) — Full `v2.0.0` release notes across PCB, FPGA RTL, Host GUI, tests, and CI
 
 ## License
 
