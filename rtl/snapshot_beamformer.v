@@ -40,14 +40,16 @@ module snapshot_beamformer #(
     localparam [8:0]   CAPTURE_LAST     = CAPTURE_LAST_INT[8:0];
     localparam integer POWER_ACC_BITS = 36 + INTEGRATE_LOG2 + 1;
 
-    localparam [2:0] ST_WARMUP   = 3'd0,
-                     ST_CAPTURE  = 3'd1,
-                     ST_LOAD_PX  = 3'd2,
-                     ST_SWEEP    = 3'd3,
-                     ST_DRAIN    = 3'd4,
-                     ST_LOG1     = 3'd5,
-                     ST_LOG2     = 3'd6,
-                     ST_SYNC_CAP = 3'd7;
+    localparam [3:0] ST_WARMUP   = 4'd0,
+                     ST_CAPTURE  = 4'd1,
+                     ST_LOAD_PX  = 4'd2,
+                     ST_SWEEP    = 4'd3,
+                     ST_DRAIN    = 4'd4,
+                     ST_LOG1     = 4'd5,
+                     ST_LOG1B    = 4'd6,
+                     ST_LOG2     = 4'd7,
+                     ST_LOG3     = 4'd8,
+                     ST_SYNC_CAP = 4'd9;
 
     // 4096 x 18 synchronous BSRAM (16 channels x 256 samples)
     (* ram_style = "block" *)
@@ -67,7 +69,7 @@ module snapshot_beamformer #(
         $readmemh(DELAY_ROM_FILE, delay_rom);
     end
 
-    reg [2:0]  state;
+    reg [3:0]  state;
     reg [15:0] warmup_cnt;
     reg [8:0]  wr_sample;
     reg [6:0]  cur_pixel;
@@ -88,10 +90,15 @@ module snapshot_beamformer #(
     reg [POWER_ACC_BITS-1:0] acc_power;
     reg [2:0]         drain_cnt;
 
-    // 2-stage Mitchell log2 encoder registers
+    // 4-stage pipelined Mitchell log2 encoder registers (each stage <= ~5 ns @ 96 MHz)
     reg [35:0] mean_pwr_reg;
+    reg [8:0]  grp_nz_reg;
+    reg [17:0] grp_msb_reg;
     reg [5:0]  msb_idx_reg;
+    reg        sh_is_left_reg;
+    reg [4:0]  sh_amt_reg;
     reg        pwr_nz_reg;
+    reg [15:0] log2_code_reg;
 
     // RAM write & synchronous read
     wire        wr_en   = (state == ST_CAPTURE) && pcm_valid;
@@ -113,43 +120,73 @@ module snapshot_beamformer #(
     wire [35:0] mean_power_comb = (|mean_shifted[POWER_ACC_BITS-1:36]) ? 36'hFFFFFFFFF
                                                                        : mean_shifted[35:0];
 
-    // Priority encoder for Stage 1 of Mitchell log2
-    integer bi;
-    reg [5:0] msb_comb;
+    // Stage 1 of Mitchell log2: 9 parallel 4-bit nibble priority encoders (1 LUT4 each)
+    integer gi;
+    reg [8:0]  grp_nz_comb;
+    reg [17:0] grp_msb_comb;
+    reg [3:0]  nib_tmp;
     always @(*) begin
-        msb_comb = 6'd0;
-        for (bi = 0; bi < 36; bi = bi + 1) begin
-            if (mean_power_comb[bi])
-                msb_comb = bi[5:0];
+        grp_nz_comb  = 9'd0;
+        grp_msb_comb = 18'd0;
+        nib_tmp      = 4'd0;
+        for (gi = 0; gi < 9; gi = gi + 1) begin
+            nib_tmp        = mean_power_comb[gi*4 +: 4];
+            grp_nz_comb[gi] = |nib_tmp;
+            if (nib_tmp[3])
+                grp_msb_comb[gi*2 +: 2] = 2'd3;
+            else if (nib_tmp[2])
+                grp_msb_comb[gi*2 +: 2] = 2'd2;
+            else if (nib_tmp[1])
+                grp_msb_comb[gi*2 +: 2] = 2'd1;
+            else
+                grp_msb_comb[gi*2 +: 2] = 2'd0;
         end
     end
 
-    // Barrel shift mantissa for Stage 2 of Mitchell log2
-    reg [35:0] shifted_pwr;
-    reg [9:0]  mant_comb;
-    reg [5:0]  exp_comb;
-    reg [15:0] log2_code_comb;
+    // Stage 1B of Mitchell log2: 9-to-4 group priority select + shift control precompute
+    reg [3:0] top_grp_comb;
     always @(*) begin
-        shifted_pwr    = 36'd0;
-        mant_comb      = 10'd0;
-        exp_comb       = 6'd0;
-        log2_code_comb = 16'd0;
-        if (pwr_nz_reg) begin
-            exp_comb = msb_idx_reg + 6'd1;
-            if (msb_idx_reg >= 6'd10)
-                shifted_pwr = mean_pwr_reg >> (msb_idx_reg - 6'd10);
-            else
-                shifted_pwr = mean_pwr_reg << (6'd10 - msb_idx_reg);
-            mant_comb      = shifted_pwr[9:0];
-            log2_code_comb = {exp_comb, mant_comb};
-        end
+        if      (grp_nz_reg[8]) top_grp_comb = 4'd8;
+        else if (grp_nz_reg[7]) top_grp_comb = 4'd7;
+        else if (grp_nz_reg[6]) top_grp_comb = 4'd6;
+        else if (grp_nz_reg[5]) top_grp_comb = 4'd5;
+        else if (grp_nz_reg[4]) top_grp_comb = 4'd4;
+        else if (grp_nz_reg[3]) top_grp_comb = 4'd3;
+        else if (grp_nz_reg[2]) top_grp_comb = 4'd2;
+        else if (grp_nz_reg[1]) top_grp_comb = 4'd1;
+        else                    top_grp_comb = 4'd0;
     end
+    reg [1:0] top_nib_msb;
+    always @(*) begin
+        case (top_grp_comb)
+            4'd0: top_nib_msb = grp_msb_reg[1:0];
+            4'd1: top_nib_msb = grp_msb_reg[3:2];
+            4'd2: top_nib_msb = grp_msb_reg[5:4];
+            4'd3: top_nib_msb = grp_msb_reg[7:6];
+            4'd4: top_nib_msb = grp_msb_reg[9:8];
+            4'd5: top_nib_msb = grp_msb_reg[11:10];
+            4'd6: top_nib_msb = grp_msb_reg[13:12];
+            4'd7: top_nib_msb = grp_msb_reg[15:14];
+            4'd8: top_nib_msb = grp_msb_reg[17:16];
+            default: top_nib_msb = 2'd0;
+        endcase
+    end
+    wire [5:0] msb_comb      = {top_grp_comb, top_nib_msb};
+    wire       sh_is_left_w  = (msb_comb < 6'd10);
+    wire [5:0] sh_amt_full   = sh_is_left_w ? (6'd10 - msb_comb) : (msb_comb - 6'd10);
+
+    // Stage 2 of Mitchell log2: barrel shift mantissa (right 36-bit, left 10-bit only)
+    wire [35:0] shifted_pwr_r = mean_pwr_reg >> sh_amt_reg;
+    wire [9:0]  shifted_pwr_l = mean_pwr_reg[9:0] << sh_amt_reg[3:0];
+    wire [9:0]  mant_comb     = sh_is_left_reg ? shifted_pwr_l : shifted_pwr_r[9:0];
+    wire [5:0]  exp_comb      = msb_idx_reg + 6'd1;
+    wire [15:0] log2_code_comb = pwr_nz_reg ? {exp_comb, mant_comb} : 16'd0;
 
     wire [35:0] sq_prod = bs_18_reg * bs_18_reg;
     wire signed [21:0] beam_sum_full = acc_sum + {{4{ram_rdata[DATA_WIDTH-1]}}, ram_rdata};
-    wire _unused_ok = &{1'b0, beam_sum_full[3:0], shifted_pwr[35:10]};
+    wire _unused_ok = &{1'b0, beam_sum_full[3:0], shifted_pwr_r[35:10], sh_amt_full[5]};
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
             state           <= ST_WARMUP;
             warmup_cnt      <= 16'd0;
@@ -169,8 +206,13 @@ module snapshot_beamformer #(
             acc_power       <= {POWER_ACC_BITS{1'b0}};
             drain_cnt       <= 3'd0;
             mean_pwr_reg    <= 36'd0;
+            grp_nz_reg      <= 9'd0;
+            grp_msb_reg     <= 18'd0;
             msb_idx_reg     <= 6'd0;
+            sh_is_left_reg  <= 1'b0;
+            sh_amt_reg      <= 5'd0;
             pwr_nz_reg      <= 1'b0;
+            log2_code_reg   <= 16'd0;
             pixel_valid     <= 1'b0;
             pixel_idx       <= 7'd0;
             pixel_energy    <= 16'd0;
@@ -260,23 +302,36 @@ module snapshot_beamformer #(
 
                 ST_LOG1: begin
                     mean_pwr_reg <= mean_power_comb;
-                    msb_idx_reg  <= msb_comb;
+                    grp_nz_reg   <= grp_nz_comb;
+                    grp_msb_reg  <= grp_msb_comb;
                     pwr_nz_reg   <= (mean_power_comb != 36'd0);
-                    state        <= ST_LOG2;
+                    state        <= ST_LOG1B;
+                end
+
+                ST_LOG1B: begin
+                    msb_idx_reg    <= msb_comb;
+                    sh_is_left_reg <= sh_is_left_w;
+                    sh_amt_reg     <= sh_amt_full[4:0];
+                    state          <= ST_LOG2;
                 end
 
                 ST_LOG2: begin
+                    log2_code_reg <= log2_code_comb;
+                    state         <= ST_LOG3;
+                end
+
+                ST_LOG3: begin
                     pixel_valid  <= 1'b1;
                     pixel_idx    <= cur_pixel;
-                    pixel_energy <= log2_code_comb;
-                    if (log2_code_comb > cur_peak_energy)
-                        cur_peak_energy <= log2_code_comb;
+                    pixel_energy <= log2_code_reg;
+                    if (log2_code_reg > cur_peak_energy)
+                        cur_peak_energy <= log2_code_reg;
 
                     if (cur_pixel == NUM_PIXELS - 1) begin
                         frame_done      <= 1'b1;
                         frame_id        <= cur_frame_id;
                         cur_frame_id    <= cur_frame_id + 16'd1;
-                        peak_energy_out <= (log2_code_comb > cur_peak_energy) ? log2_code_comb : cur_peak_energy;
+                        peak_energy_out <= (log2_code_reg > cur_peak_energy) ? log2_code_reg : cur_peak_energy;
                         wr_sample       <= 9'd0;
                         state           <= ST_SYNC_CAP;
                     end else begin

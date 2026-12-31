@@ -97,7 +97,7 @@ module synth_pdm_bist (
 
     reg signed [9:0] acc [0:15];
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
             base_phase <= 16'd0;
             orbit_cnt  <= 23'd0;
@@ -120,7 +120,7 @@ module synth_pdm_bist (
             wire signed [7:0] sample_v_w = sin16(p_idx_w);
             wire              bit_out_w  = (acc[g] >= 10'sd0);
 
-            always @(posedge clk_96m or negedge rst_n) begin
+            always @(posedge clk_96m) begin
                 if (!rst_n) begin
                     bist_pdm_bits[g] <= 1'b0;
                     acc[g]           <= 10'sd0;

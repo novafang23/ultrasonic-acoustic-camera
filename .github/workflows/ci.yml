@@ -62,7 +62,8 @@ jobs:
             rtl/snapshot_beamformer.v \
             rtl/uart_frame_tx.v
 
-          cat <<'EOF' > /tmp/rpll_stub.v
+          cat <<'EOF' > /tmp/rPLL.v
+          `timescale 1ns / 1ps
           /* verilator lint_off UNUSED */
           module rPLL #(
               parameter FCLKIN="27", DYN_IDIV_SEL="false", IDIV_SEL=0,
@@ -90,7 +91,7 @@ jobs:
           EOF
 
           verilator --lint-only -Wall --top-module tang_nano_20k_top \
-            /tmp/rpll_stub.v \
+            /tmp/rPLL.v \
             rtl/tang_nano_20k_top.v \
             rtl/tang_nano_20k_pll.v \
             rtl/acoustic_camera_top.v \
@@ -177,7 +178,9 @@ jobs:
             echo "## Tang Nano 20K (GW2AR-LV18QN88C8/I7) OSS Build Report"
             echo ""
             echo '```text'
-            grep -E "Device utilisation:|LUT4|DFF|BSRAM|ALU|MULT|PLL|Info: Max frequency for clock|Info: Program finished" /tmp/oss_build.log || tail -n 60 /tmp/oss_build.log
+            grep -A 32 "Info: Device utilisation:" /tmp/oss_build.log || true
+            echo ""
+            grep -E "Max frequency for clock|Info: Program finished" /tmp/oss_build.log || tail -n 40 /tmp/oss_build.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

@@ -191,7 +191,7 @@ module tang_nano_20k_top #(
 
     // Frame heartbeat LED divider
     reg [5:0] frame_hb_cnt;
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n)
             frame_hb_cnt <= 6'd0;
         else if (frame_done)

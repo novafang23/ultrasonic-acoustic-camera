@@ -34,7 +34,7 @@ module pdm_chain_frontend #(
     reg       clr_active;
     reg [4:0] clr_addr;
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
             clr_active <= 1'b1;
             clr_addr   <= 5'd0;
@@ -58,7 +58,7 @@ module pdm_chain_frontend #(
     reg       comb_s1, comb_s2, comb_s3, comb_s4;
     reg       comb_strobe;
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
             dec_cnt     <= 3'd0;
             int_s2      <= 1'b0;
@@ -122,7 +122,7 @@ module pdm_chain_frontend #(
             reg  signed [13:0] c1, c2, c3;
             reg  signed [13:0] d1, d2, d3, d4;
 
-            always @(posedge clk_96m or negedge rst_n) begin
+            always @(posedge clk_96m) begin
                 if (!rst_n) begin
                     i1 <= 14'sd0; i2 <= 14'sd0; i3 <= 14'sd0; i4 <= 14'sd0;
                     c1 <= 14'sd0; c2 <= 14'sd0; c3 <= 14'sd0;
@@ -188,7 +188,7 @@ module pdm_chain_frontend #(
 
     wire tdm_start = (ENABLE_CIC_COMP != 0) ? comp_valid_vec[0] : comb_strobe;
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
             cic_valid   <= 1'b0;
             cic_ch0_dbg <= 14'sd0;
@@ -214,6 +214,8 @@ module pdm_chain_frontend #(
     reg signed [17:0] mul_a_reg;
     reg signed [17:0] mul_b_reg;
     reg signed [35:0] mul_p_reg;
+    reg signed [19:0] sec1_ff_a_reg;
+    reg signed [17:0] sec1_x1_reg;
     reg signed [19:0] sec1_ff_reg;
     reg signed [37:0] acc;
 
@@ -228,20 +230,23 @@ module pdm_chain_frontend #(
     // Sign-extended 18x18 multiplier product for 38-bit MAC accumulation
     wire signed [37:0] mul_p_ext      = {{2{mul_p_reg[35]}}, mul_p_reg};
 
-    // Combinational round & saturate helpers
+    // Combinational saturate helpers (rounding +8192 is pre-loaded into acc at step 2
+    // so step 4 performs only ONE 38-bit add + zero-carry 7-bit overflow check)
     wire signed [37:0] sec0_mac_final = acc + mul_p_ext;
-    wire signed [37:0] sec0_shifted   = (sec0_mac_final + 38'sd8192) >>> 14;
-    wire signed [23:0] sec0_shr       = sec0_shifted[23:0];
-    wire signed [17:0] sec0_yn_sat    = (sec0_shr >  24'sd131071) ? 18'sh1FFFF :
-                                        (sec0_shr < -24'sd131072) ? 18'sh20000 :
-                                         sec0_shr[17:0];
+    wire signed [23:0] sec0_shr       = $signed(sec0_mac_final[37:14]);
+    wire               sec0_ovf_pos   = !sec0_shr[23] && (|sec0_shr[22:17]);
+    wire               sec0_ovf_neg   =  sec0_shr[23] && !(&sec0_shr[22:17]);
+    wire signed [17:0] sec0_yn_sat    = sec0_ovf_pos ? 18'sh1FFFF :
+                                        sec0_ovf_neg ? 18'sh20000 :
+                                                       sec0_shr[17:0];
 
-    wire signed [37:0] wb_shifted     = (wb_mac + 38'sd8192) >>> 14;
-    wire signed [23:0] wb_shr         = wb_shifted[23:0];
-    wire signed [17:0] wb_yn_sat      = (wb_shr >  24'sd131071) ? 18'sh1FFFF :
-                                        (wb_shr < -24'sd131072) ? 18'sh20000 :
-                                         wb_shr[17:0];
-    wire               _unused_ok     = &{1'b0, sec0_shifted[37:24], wb_shifted[37:24], SEC1_B0};
+    wire signed [23:0] wb_shr         = $signed(wb_mac[37:14]);
+    wire               wb_ovf_pos     = !wb_shr[23] && (|wb_shr[22:17]);
+    wire               wb_ovf_neg     =  wb_shr[23] && !(&wb_shr[22:17]);
+    wire signed [17:0] wb_yn_sat      = wb_ovf_pos ? 18'sh1FFFF :
+                                        wb_ovf_neg ? 18'sh20000 :
+                                                     wb_shr[17:0];
+    wire               _unused_ok     = &{1'b0, sec0_mac_final[13:0], wb_mac[13:0], s0_maj[16], SEC1_B0};
 
     wire [4:0]  state_addr_r = tdm_start ? 5'd0 : {sec_idx, ch_idx};
     wire        sec0_we      = tdm_active && !sec_idx && (step == 3'd4);
@@ -269,41 +274,44 @@ module pdm_chain_frontend #(
     );
 
     // True single 18x18 DSP feedforward sums:
-    //   sec0: inputs are {biquad_in_sample[13:0], 4'b0000}, so unshifted sum fits in signed [16:0]
-    //         and product is shifted left by 4 after the 18x18 multiply (zero precision loss).
-    //   sec1: SEC1_B0 = 16384 = 2^14 is an exact shift (no multiplier needed).
+    //   sec0: 3:2 CSA + single 17-bit adder for x0 + 2*x1 + x2 (product shifted <<< 4 later).
+    //   sec1: pipelined across step 0 (x0 + x2) and step 1 (- 2*x1); SEC1_B0 = 2^14 is exact shift.
     wire signed [13:0] cur_x0_14 = tdm_start ? biquad_in_sample[0] : xn_reg[17:4];
-    wire signed [16:0] x0_14_ext = {{3{cur_x0_14[13]}}, cur_x0_14};
-    wire signed [16:0] x1_14_ext = {{3{st_x1[17]}}, st_x1[17:4]};
-    wire signed [16:0] x2_14_ext = {{3{st_x2[17]}}, st_x2[17:4]};
-    wire signed [16:0] ff_sum_s0 = x0_14_ext + (x1_14_ext <<< 1) + x2_14_ext;
+    wire [16:0] s0_a             = {{3{cur_x0_14[13]}}, cur_x0_14};
+    wire [16:0] s0_b2            = {{2{st_x1[17]}}, st_x1[17:4], 1'b0};
+    wire [16:0] s0_c             = {{3{st_x2[17]}}, st_x2[17:4]};
+    wire [16:0] s0_csa_sum       = s0_a ^ s0_b2 ^ s0_c;
+    wire [16:0] s0_maj           = (s0_a & s0_b2) | (s0_a & s0_c) | (s0_b2 & s0_c);
+    wire [16:0] s0_csa_carry     = {s0_maj[15:0], 1'b0};
+    wire signed [16:0] ff_sum_s0 = $signed(s0_csa_sum) + $signed(s0_csa_carry);
 
-    wire signed [19:0] x0_ext    = {{2{xn_reg[17]}}, xn_reg};
-    wire signed [19:0] x1_ext    = {{2{st_x1[17]}}, st_x1};
-    wire signed [19:0] x2_ext    = {{2{st_x2[17]}}, st_x2};
-    wire signed [19:0] ff_sum_s1 = x0_ext - (x1_ext <<< 1) + x2_ext;
+    wire signed [19:0] x0_ext    = $signed({{2{xn_reg[17]}}, xn_reg});
+    wire signed [19:0] x2_ext    = $signed({{2{st_x2[17]}}, st_x2});
+    wire signed [19:0] ff_s1_a   = x0_ext + x2_ext;
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
-            tdm_active  <= 1'b0;
-            ch_idx      <= 4'd0;
-            sec_idx     <= 1'b0;
-            step        <= 3'd0;
-            xn_reg      <= 18'sd0;
-            mul_a_reg   <= 18'sd0;
-            mul_b_reg   <= 18'sd0;
-            mul_p_reg   <= 36'sd0;
-            sec1_ff_reg <= 20'sd0;
-            acc         <= 38'sd0;
-            wb_pending  <= 1'b0;
-            wb_ch_idx   <= 4'd0;
-            wb_xn       <= 18'sd0;
-            wb_x1       <= 18'sd0;
-            wb_y1       <= 18'sd0;
-            wb_mac      <= 38'sd0;
-            pcm_valid   <= 1'b0;
-            pcm_ch_idx  <= 4'd0;
-            pcm_out     <= 18'sd0;
+            tdm_active    <= 1'b0;
+            ch_idx        <= 4'd0;
+            sec_idx       <= 1'b0;
+            step          <= 3'd0;
+            xn_reg        <= 18'sd0;
+            mul_a_reg     <= 18'sd0;
+            mul_b_reg     <= 18'sd0;
+            mul_p_reg     <= 36'sd0;
+            sec1_ff_a_reg <= 20'sd0;
+            sec1_x1_reg   <= 18'sd0;
+            sec1_ff_reg   <= 20'sd0;
+            acc           <= 38'sd0;
+            wb_pending    <= 1'b0;
+            wb_ch_idx     <= 4'd0;
+            wb_xn         <= 18'sd0;
+            wb_x1         <= 18'sd0;
+            wb_y1         <= 18'sd0;
+            wb_mac        <= 38'sd0;
+            pcm_valid     <= 1'b0;
+            pcm_ch_idx    <= 4'd0;
+            pcm_out       <= 18'sd0;
         end else begin
             pcm_valid  <= 1'b0;
             wb_pending <= 1'b0;
@@ -330,7 +338,8 @@ module pdm_chain_frontend #(
                     case (step)
                         3'd0: begin
                             if (sec_idx) begin
-                                sec1_ff_reg <= ff_sum_s1;
+                                sec1_ff_a_reg <= ff_s1_a;
+                                sec1_x1_reg   <= st_x1;
                             end else begin
                                 mul_a_reg <= {ff_sum_s0[16], ff_sum_s0};
                                 mul_b_reg <= SEC0_B0;
@@ -339,14 +348,17 @@ module pdm_chain_frontend #(
                             step <= 3'd1;
                         end
                         3'd1: begin
+                            if (sec_idx)
+                                sec1_ff_reg <= sec1_ff_a_reg - $signed({sec1_x1_reg[17], sec1_x1_reg, 1'b0});
                             mul_p_reg <= mul_a_reg * mul_b_reg; // sec0: (ff>>>4) * b0 (18x18)
                             mul_a_reg <= st_y1;
                             mul_b_reg <= sec_idx ? SEC1_FB1 : SEC0_FB1;
                             step      <= 3'd2;
                         end
                         3'd2: begin
-                            acc       <= sec_idx ? {{4{sec1_ff_reg[19]}}, sec1_ff_reg, 14'd0}
-                                                 : (mul_p_ext <<< 4); // exact ff * b0
+                            // Pre-load +8192 rounding offset (14'h2000 for sec1 -> zero extra adder)
+                            acc       <= sec_idx ? $signed({{4{sec1_ff_reg[19]}}, sec1_ff_reg, 14'h2000})
+                                                 : ((mul_p_ext <<< 4) + 38'sd8192);
                             mul_p_reg <= mul_a_reg * mul_b_reg;       // fb1 * y1 (18x18)
                             mul_a_reg <= st_y2;
                             mul_b_reg <= sec_idx ? SEC1_FB2 : SEC0_FB2;
@@ -395,9 +407,9 @@ module pdm_chain_frontend #(
         end
     end
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
-            // Async reset matches rest of module (keeps Verilator SYNCASYNCNET clean)
+            // Sync reset matches rest of module (keeps Verilator SYNCASYNCNET clean)
         end else if (!clr_active && tdm_start && tdm_active) begin
             $display("FATAL: pdm_chain_frontend TDM overrun (tdm_start while tdm_active, ch=%0d sec=%0d step=%0d)",
                      ch_idx, sec_idx, step);

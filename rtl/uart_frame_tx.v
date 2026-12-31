@@ -109,9 +109,9 @@ module uart_frame_tx #(
         endcase
     end
 
-    wire [15:0] crc_next = crc16_step(crc_reg, cur_tx_byte);
+    wire [15:0] crc_next = crc16_step(crc_reg, tx_shift[8:1]);
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
             wr_bank     <= 1'b0;
             tx_bank     <= 1'b0;
@@ -149,13 +149,15 @@ module uart_frame_tx #(
                     tx_shift <= {1'b1, cur_tx_byte, 1'b0}; // Stop(1), Data[7:0], Start(0)
                     bit_idx  <= 4'd0;
                     baud_cnt <= 16'd0;
-                    if (tx_byte_idx >= 8'd4 && tx_byte_idx < CRC_LO_IDX[7:0])
-                        crc_reg <= crc_next;
                     tx_state <= ST_SEND;
                 end
 
                 ST_SEND: begin
                     uart_tx <= tx_shift[0];
+                    // Compute CRC-16 from registered tx_shift[8:1] on cycle 0 (breaks BSRAM->CRC path)
+                    if (bit_idx == 4'd0 && baud_cnt == 16'd0 &&
+                        tx_byte_idx >= 8'd4 && tx_byte_idx < CRC_LO_IDX[7:0])
+                        crc_reg <= crc_next;
                     if (baud_cnt == CLKS_PER_BIT - 1) begin
                         baud_cnt <= 16'd0;
                         if (bit_idx == 4'd9) begin

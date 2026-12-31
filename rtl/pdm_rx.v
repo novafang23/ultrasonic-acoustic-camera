@@ -50,7 +50,7 @@ module pdm_rx #(
         end
     end
 
-    always @(posedge clk_96m or negedge rst_n) begin
+    always @(posedge clk_96m) begin
         if (!rst_n) begin
             clk_div       <= 5'd0;
             pdm_clk_out   <= 1'b0;

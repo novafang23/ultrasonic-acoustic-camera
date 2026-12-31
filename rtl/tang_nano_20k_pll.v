@@ -30,6 +30,7 @@ module tang_nano_20k_pll (
     wire clkoutp_nc;
     wire clkoutd_nc;
     wire clkoutd3_nc;
+    wire _unused_pll_ok = &{1'b0, clkoutp_nc, clkoutd_nc, clkoutd3_nc};
 
     rPLL #(
         .FCLKIN           ("27"),
