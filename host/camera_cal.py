@@ -30,7 +30,12 @@ def project_acoustic_roi(
 
 
 def roi_pixel_to_angles(peak_xy, roi_box, ac_fov_deg: float = 40.0):
-    """Convert full-frame peak pixel (px, py) inside roi_box back to (theta_deg, phi_deg)."""
+    """Convert full-frame peak pixel (px, py) inside roi_box back to (theta_deg, phi_deg).
+
+    Intentionally uses linear interpolation to match the uniform-angle beamformer grid
+    (`beamformer_model.grid_angles`) resized linearly onto `roi_box` (at 40 deg FOV the
+    difference vs pinhole `atan` projection is <= 0.32 deg across the entire ROI).
+    """
     px, py = peak_xy
     x0, y0, x1, y1 = roi_box
     w = max(x1 - x0 - 1, 1)

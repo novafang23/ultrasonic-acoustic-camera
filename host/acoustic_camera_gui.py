@@ -14,6 +14,7 @@ Features:
 import argparse
 import os
 import sys
+import threading
 import time
 import numpy as np
 
@@ -40,46 +41,284 @@ from camera_cal import project_acoustic_roi, roi_pixel_to_angles
 from uart_stream_rx import AcousticFrameParser
 
 COLORMAPS = ["inferno", "turbo", "plasma", "jet"]
+DEFAULT_SQUELCH_DB = 30.0
+_SIM_GRID_CACHE = {}
+_CATMULL_ROM_CACHE = {}
+
+
+def _get_cached_sim_geometry(rows: int, cols: int, fov_deg: float):
+    """Cache (mics, delay_table) per (rows, cols, fov_deg) so --sim avoids per-frame recomputation."""
+    key = (int(rows), int(cols), round(float(fov_deg), 6))
+    cached = _SIM_GRID_CACHE.get(key)
+    if cached is None:
+        mics = get_mic_positions(16)
+        delay_table = compute_grid_delay_table(mics, rows=rows, cols=cols, fov_deg=fov_deg, fs=FS)
+        cached = (mics, delay_table)
+        _SIM_GRID_CACHE[key] = cached
+    return cached
+
+
+def _serial_exception_types():
+    try:
+        import serial
+        return (serial.SerialException, OSError)
+    except ImportError:
+        return (OSError,)
+
+
+def poll_serial_frames(ser, parser: AcousticFrameParser):
+    """Read pending serial bytes without crashing on USB unplug.
+
+    Returns (frames, ok). When ok is False, the caller should treat the port as disconnected.
+    """
+    try:
+        waiting = ser.in_waiting
+        if waiting > 0:
+            return parser.feed_bytes(ser.read(waiting)), True
+        return [], True
+    except _serial_exception_types():
+        return [], False
+
+
+def send_serial_command(ser, payload: bytes) -> bool:
+    """Send a live control byte to the FPGA, returning False if the serial link dropped."""
+    try:
+        ser.write(payload)
+        return True
+    except _serial_exception_types():
+        return False
+
+
+class SerialFrameReader:
+    """Dedicated background serial reader thread preventing Windows 4 KB RX buffer overflows.
+
+    Continuously drains UART bytes into AcousticFrameParser decoupled from webcam capture
+    and GUI rendering, retaining only the latest complete CRC-verified frame.
+    """
+
+    def __init__(self, port: str, baud: int = 921600, timeout: float = 0.02, port_factory=None):
+        self.port = port
+        self.baud = baud
+        self.timeout = timeout
+        self._port_factory = port_factory
+        self._lock = threading.Lock()
+        self._stop_evt = threading.Event()
+        self._reconnect_evt = threading.Event()
+        self._ser = None
+        self._parser = AcousticFrameParser()
+        self._latest_frame = None
+        self._frame_seq = 0
+        self._fps = 0.0
+        self._last_frame_time = None
+        self._disconnected = False
+        self._thread = None
+
+    def _open_port(self):
+        if self._port_factory is not None:
+            ser = self._port_factory(self.port, self.baud, self.timeout)
+        else:
+            import serial
+            ser = serial.Serial(self.port, self.baud, timeout=self.timeout)
+        if hasattr(ser, "set_buffer_size"):
+            try:
+                ser.set_buffer_size(rx_size=65536, tx_size=4096)
+            except _serial_exception_types():
+                pass
+        return ser
+
+    def _close_port(self):
+        ser = self._ser
+        self._ser = None
+        if ser is not None:
+            try:
+                ser.close()
+            except _serial_exception_types():
+                pass
+
+    def start(self):
+        if self._thread is not None:
+            return
+        self._stop_evt.clear()
+        self._thread = threading.Thread(target=self._run, name="AcousticSerialReader", daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._stop_evt.set()
+        self._reconnect_evt.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+            self._thread = None
+        with self._lock:
+            self._close_port()
+
+    def request_reconnect(self):
+        self._reconnect_evt.set()
+
+    def send_command(self, payload: bytes) -> bool:
+        with self._lock:
+            if self._ser is None:
+                return False
+            if send_serial_command(self._ser, payload):
+                return True
+            self._close_port()
+            self._disconnected = True
+            self._fps = 0.0
+            self._last_frame_time = None
+            return False
+
+    def get_snapshot(self):
+        """Return (latest_frame, seq, fps, crc_errors, disconnected) without blocking."""
+        with self._lock:
+            now = time.time()
+            if self._last_frame_time is not None and (now - self._last_frame_time) > 2.0:
+                self._fps = 0.0
+                self._last_frame_time = None
+            return (
+                self._latest_frame,
+                self._frame_seq,
+                self._fps,
+                self._parser.crc_errors,
+                self._disconnected,
+            )
+
+    def _run(self):
+        last_open_try = 0.0
+        while not self._stop_evt.is_set():
+            with self._lock:
+                ser = self._ser
+            if ser is None:
+                now = time.time()
+                if self._reconnect_evt.is_set() or (now - last_open_try) >= 2.0 or last_open_try == 0.0:
+                    self._reconnect_evt.clear()
+                    last_open_try = now
+                    try:
+                        opened = self._open_port()
+                        with self._lock:
+                            self._ser = opened
+                            self._parser.buf.clear()
+                            self._disconnected = False
+                    except _serial_exception_types():
+                        with self._lock:
+                            self._disconnected = True
+                else:
+                    self._reconnect_evt.wait(timeout=0.05)
+                continue
+
+            try:
+                waiting = ser.in_waiting
+                chunk = ser.read(waiting if waiting > 0 else 256)
+            except _serial_exception_types():
+                with self._lock:
+                    self._close_port()
+                    self._disconnected = True
+                    self._fps = 0.0
+                    self._last_frame_time = None
+                continue
+
+            if not chunk:
+                continue
+
+            with self._lock:
+                frames = self._parser.feed_bytes(chunk)
+                if frames:
+                    now = time.time()
+                    self._latest_frame = frames[-1]
+                    self._frame_seq += len(frames)
+                    if self._last_frame_time is not None:
+                        dt = max(now - self._last_frame_time, 1e-4)
+                        inst_fps = len(frames) / dt
+                        self._fps = inst_fps if self._fps == 0.0 else (0.85 * self._fps + 0.15 * inst_fps)
+                    self._last_frame_time = now
+
+
+def fit_camera_frame(frame_bgr: np.ndarray, target_w: int, target_h: int) -> np.ndarray:
+    """Center-crop webcam frame to target aspect ratio before resizing so FOV isn't stretched."""
+    src_h, src_w = frame_bgr.shape[:2]
+    if src_h <= 0 or src_w <= 0:
+        return frame_bgr
+    target_ar = float(target_w) / max(float(target_h), 1.0)
+    src_ar = float(src_w) / max(float(src_h), 1.0)
+    cropped = frame_bgr
+    if abs(src_ar - target_ar) > 1e-3:
+        if src_ar > target_ar:
+            # Wider camera (e.g., 16:9 into 4:3): crop left/right symmetrically
+            crop_w = max(1, int(round(src_h * target_ar)))
+            x0 = (src_w - crop_w) // 2
+            cropped = frame_bgr[:, x0 : x0 + crop_w]
+        else:
+            crop_h = max(1, int(round(src_w / target_ar)))
+            y0 = (src_h - crop_h) // 2
+            cropped = frame_bgr[y0 : y0 + crop_h, :]
+    if cropped.shape[1] == target_w and cropped.shape[0] == target_h:
+        return cropped
+    try:
+        import cv2
+        return cv2.resize(cropped, (target_w, target_h), interpolation=cv2.INTER_AREA)
+    except ImportError:
+        ys = np.linspace(0, cropped.shape[0] - 1, target_h).round().astype(int)
+        xs = np.linspace(0, cropped.shape[1] - 1, target_w).round().astype(int)
+        return cropped[np.ix_(ys, xs)]
+
+
+def _catmull_rom_weights(n_in: int, n_out: int) -> np.ndarray:
+    """Build cached corner-aligned (align_corners=True) 1D Catmull-Rom weight matrix (n_out, n_in).
+
+    Maps grid index 0 -> pixel 0 and index (n_in - 1) -> pixel (n_out - 1), matching
+    project_acoustic_roi() and roi_pixel_to_angles() exactly with zero half-cell shrink.
+    """
+    key = (int(n_in), int(n_out))
+    cached = _CATMULL_ROM_CACHE.get(key)
+    if cached is not None:
+        return cached
+    if n_in <= 1:
+        w = np.ones((max(1, n_out), max(1, n_in)), dtype=np.float64)
+        _CATMULL_ROM_CACHE[key] = w
+        return w
+    t = np.linspace(0.0, n_in - 1, n_out, dtype=np.float64)
+    i1 = np.clip(np.floor(t).astype(int), 0, n_in - 1)
+    u = t - i1
+    i0 = np.clip(i1 - 1, 0, n_in - 1)
+    i2 = np.clip(i1 + 1, 0, n_in - 1)
+    i3 = np.clip(i1 + 2, 0, n_in - 1)
+    u2 = u * u
+    u3 = u2 * u
+    w0 = 0.5 * (-u + 2.0 * u2 - u3)
+    w1 = 0.5 * (2.0 - 5.0 * u2 + 3.0 * u3)
+    w2 = 0.5 * (u + 4.0 * u2 - 3.0 * u3)
+    w3 = 0.5 * (-u2 + u3)
+    W = np.zeros((n_out, n_in), dtype=np.float64)
+    rows = np.arange(n_out)
+    np.add.at(W, (rows, i0), w0)
+    np.add.at(W, (rows, i1), w1)
+    np.add.at(W, (rows, i2), w2)
+    np.add.at(W, (rows, i3), w3)
+    _CATMULL_ROM_CACHE[key] = W
+    return W
 
 
 def _catmull_rom_1d(arr, new_len, axis):
-    """Pure-NumPy cubic Catmull-Rom interpolation fallback when cv2 is unavailable."""
+    """Corner-aligned 1D cubic Catmull-Rom interpolation along the specified axis."""
     arr = np.asarray(arr, dtype=np.float64)
     if axis == 1:
-        return _catmull_rom_1d(arr.T, new_len, axis=0).T
-    n = arr.shape[0]
-    t_all = np.linspace(0.0, n - 1, new_len)
-    i1 = np.clip(np.floor(t_all).astype(int), 0, n - 1)
-    u = (t_all - i1)[:, None]
-    i0 = np.clip(i1 - 1, 0, n - 1)
-    i2 = np.clip(i1 + 1, 0, n - 1)
-    i3 = np.clip(i1 + 2, 0, n - 1)
-    p0, p1, p2, p3 = arr[i0], arr[i1], arr[i2], arr[i3]
-    u2 = u * u
-    u3 = u2 * u
-    return 0.5 * (
-        (2.0 * p1)
-        + (-p0 + p2) * u
-        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2
-        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3
-    )
+        return arr @ _catmull_rom_weights(arr.shape[1], new_len).T
+    return _catmull_rom_weights(arr.shape[0], new_len) @ arr
 
 
 def interpolate_acoustic_grid(grid_2d: np.ndarray, target_shape=(480, 640)) -> np.ndarray:
-    """Bicubically upsample an 11x11 (or arbitrary 2D) acoustic dB grid to (H, W)."""
+    """Corner-aligned bicubic Catmull-Rom upsampling of an 11x11 (or arbitrary 2D) grid to (H, W).
+
+    Uses align_corners=True (grid indices 0..N-1 map exactly onto ROI edges 0..W-1/H-1)
+    rather than cv2.resize's align_corners=False convention, preventing the 10/11 radial
+    heatmap compression and a=-0.75 bicubic overshoot shift between heatmap and crosshair.
+    """
     grid = np.asarray(grid_2d, dtype=np.float64)
     if grid.ndim == 1:
         side = int(round(np.sqrt(grid.size)))
         grid = grid.reshape(side, side)
-    h, w = target_shape
-    try:
-        import cv2
-        # Align pixel centers smoothly using resize
-        up = cv2.resize(grid.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
-        return up.astype(np.float64)
-    except ImportError:
-        tmp = _catmull_rom_1d(grid, h, axis=0)
-        return _catmull_rom_1d(tmp, w, axis=1)
+    h, w = int(target_shape[0]), int(target_shape[1])
+    wy = _catmull_rom_weights(grid.shape[0], h)
+    wx = _catmull_rom_weights(grid.shape[1], w)
+    return (wy @ grid) @ wx.T
 
 
 def _apply_colormap_bgr(norm_u8: np.ndarray, cmap_name: str = "inferno") -> np.ndarray:
@@ -94,37 +333,50 @@ def _apply_colormap_bgr(norm_u8: np.ndarray, cmap_name: str = "inferno") -> np.n
             "jet": cv2.COLORMAP_JET,
         }
         return cv2.applyColorMap(norm_u8, lut_map.get(cmap_name, cv2.COLORMAP_INFERNO))
-    except Exception:
-        import matplotlib.cm as cm
-        mpl_cmap = cm.get_cmap(cmap_name if cmap_name in COLORMAPS else "inferno")
-        rgba = mpl_cmap(norm_u8.astype(np.float64) / 255.0)
-        rgb_u8 = np.clip(rgba[:, :, :3] * 255.0, 0, 255).astype(np.uint8)
-        return rgb_u8[:, :, ::-1].copy()
+    except ImportError:
+        return _apply_colormap_matplotlib_bgr(norm_u8, cmap_name=cmap_name)
 
 
-def estimate_subpixel_peak(grid_2d: np.ndarray, roi_box):
-    """Estimate sub-pixel peak location (px, py) via 2D parabolic fit on the native grid."""
-    rows, cols = grid_2d.shape
-    pr, pc = np.unravel_index(np.argmax(grid_2d), grid_2d.shape)
+def _apply_colormap_matplotlib_bgr(norm_u8: np.ndarray, cmap_name: str = "inferno") -> np.ndarray:
+    """Matplotlib colormap fallback using matplotlib.colormaps (compatible with matplotlib 3.7+)."""
+    import matplotlib
+    name = cmap_name if cmap_name in COLORMAPS else "inferno"
+    mpl_cmap = matplotlib.colormaps[name]
+    rgba = mpl_cmap(norm_u8.astype(np.float64) / 255.0)
+    rgb_u8 = np.clip(rgba[:, :, :3] * 255.0, 0, 255).astype(np.uint8)
+    return rgb_u8[:, :, ::-1].copy()
+
+
+def estimate_subpixel_peak(grid_2d: np.ndarray, roi_box, interp_db: np.ndarray = None):
+    """Locate the exact peak pixel (px, py) on the corner-aligned interpolated acoustic surface.
+
+    Using the same corner-aligned Catmull-Rom surface rendered as the thermal heatmap keeps
+    the crosshair locked dead-center on the brightest hotspot across the full FOV (including
+    edges and corners, where 1D interior-only parabolic fits previously snapped to the border).
+    """
+    x0, y0, x1, y1 = roi_box
+    roi_h, roi_w = max(1, y1 - y0), max(1, x1 - x0)
+    if interp_db is None:
+        interp_db = interpolate_acoustic_grid(grid_2d, (roi_h, roi_w))
+    pr, pc = np.unravel_index(np.argmax(interp_db), interp_db.shape)
 
     dr = 0.0
-    if 0 < pr < rows - 1:
-        y0, y1, y2 = grid_2d[pr - 1, pc], grid_2d[pr, pc], grid_2d[pr + 1, pc]
-        denom = y0 - 2.0 * y1 + y2
-        if abs(denom) > 1e-9:
-            dr = float(np.clip(0.5 * (y0 - y2) / denom, -0.5, 0.5))
+    if 0 < pr < roi_h - 1:
+        y0v, y1v, y2v = interp_db[pr - 1, pc], interp_db[pr, pc], interp_db[pr + 1, pc]
+        denom = y0v - 2.0 * y1v + y2v
+        if abs(denom) > 1e-12:
+            dr = float(np.clip(0.5 * (y0v - y2v) / denom, -0.5, 0.5))
 
     dc = 0.0
-    if 0 < pc < cols - 1:
-        x0, x1, x2 = grid_2d[pr, pc - 1], grid_2d[pr, pc], grid_2d[pr, pc + 1]
-        denom = x0 - 2.0 * x1 + x2
-        if abs(denom) > 1e-9:
-            dc = float(np.clip(0.5 * (x0 - x2) / denom, -0.5, 0.5))
+    if 0 < pc < roi_w - 1:
+        x0v, x1v, x2v = interp_db[pr, pc - 1], interp_db[pr, pc], interp_db[pr, pc + 1]
+        denom = x0v - 2.0 * x1v + x2v
+        if abs(denom) > 1e-12:
+            dc = float(np.clip(0.5 * (x0v - x2v) / denom, -0.5, 0.5))
 
-    x0, y0, x1, y1 = roi_box
-    px = x0 + ((pc + dc) / max(cols - 1, 1)) * (x1 - x0 - 1)
-    py = y0 + ((pr + dr) / max(rows - 1, 1)) * (y1 - y0 - 1)
-    return (int(round(px)), int(round(py))), float(px), float(py)
+    px = float(x0 + pc + dc)
+    py = float(y0 + pr + dr)
+    return (int(round(px)), int(round(py))), px, py
 
 
 def draw_reticle(frame_bgr: np.ndarray, peak_xy, radius: int = 16, color=(255, 255, 255)):
@@ -160,6 +412,8 @@ def draw_colorbar_and_hud(
     flags: dict = None,
     crc_errors: int = 0,
     mode_label: str = "SIM",
+    live_serial: bool = False,
+    status_banner: str = None,
 ):
     """Render clean industrial acoustic-camera HUD: FOV frame, dB colorbar, and telemetry bar."""
     h, w = img.shape[:2]
@@ -212,13 +466,20 @@ def draw_colorbar_and_hud(
         if fps > 0:
             cv2.putText(img, f"{fps:4.1f} FPS", (w - 86, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (248, 189, 56), 1, cv2.LINE_AA)
 
+        # Optional warning banner (e.g., USB serial disconnect)
+        if status_banner:
+            cv2.rectangle(img, (12, 42), (w - 12, 70), (24, 34, 185), -1)
+            cv2.putText(img, status_banner, (22, 61),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.50, (255, 255, 255), 1, cv2.LINE_AA)
+
         # Bottom status bar
         flg_str = ""
         if flags:
             flg_str = f"COMP:{int(flags.get('cic_comp', 0))} SWAP:{int(flags.get('swap_lr', 0))} BIST:{int(flags.get('bist', 0))} | "
-        bot_txt = f"{flg_str}CMAP:{cmap_name.upper()} | CRC_ERR:{crc_errors} | Q:Quit  S:Save  C:Map  [/]:DR  -/+:Squelch"
-        cv2.putText(img, bot_txt, (12, h - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (225, 213, 203), 1, cv2.LINE_AA)
-    except Exception:
+        fpga_hints = "  B:BIST  L:Swap  R:Reset" if live_serial else ""
+        bot_txt = f"{flg_str}CMAP:{cmap_name.upper()} | CRC:{crc_errors} | Q:Quit S:Save C:Map [/]:DR -/+:Sq{fpga_hints}"
+        cv2.putText(img, bot_txt, (12, h - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (225, 213, 203), 1, cv2.LINE_AA)
+    except ImportError:
         pass
 
 
@@ -227,7 +488,7 @@ def render_acoustic_overlay(
     grid_db: np.ndarray,
     max_alpha: float = 0.78,
     dynamic_range_db: float = 10.0,
-    squelch_db: float = 20.0,
+    squelch_db: float = DEFAULT_SQUELCH_DB,
     cmap_name: str = "inferno",
     roi_box=None,
     draw_crosshair: bool = True,
@@ -238,6 +499,8 @@ def render_acoustic_overlay(
     flags: dict = None,
     crc_errors: int = 0,
     mode_label: str = "SIM",
+    live_serial: bool = False,
+    status_banner: str = None,
 ):
     """Overlay a dB acoustic energy grid onto optical_frame_bgr with transparent noise floor.
 
@@ -262,11 +525,12 @@ def render_acoustic_overlay(
     vmax_db = max(vmin_db + 1.0, peak_db)
 
     composite = optical_frame_bgr.copy()
-    peak_xy, _, _ = estimate_subpixel_peak(grid, roi_box)
+    interp_db = interpolate_acoustic_grid(grid, (roi_h, roi_w)) if active else None
+    peak_xy, _, _ = estimate_subpixel_peak(grid, roi_box, interp_db=interp_db)
 
     if active:
-        interp_db = interpolate_acoustic_grid(grid, (roi_h, roi_w))
-        t = np.clip((interp_db - vmin_db) / (vmax_db - vmin_db), 0.0, 1.0)
+        vmax_vis = max(vmax_db, float(np.max(interp_db)))
+        t = np.clip((interp_db - vmin_db) / (vmax_vis - vmin_db), 0.0, 1.0)
         # Smoothstep alpha ramp: completely transparent at 0, crisp hotspot at peak
         alpha_map = (t * t * (3.0 - 2.0 * t)) * max_alpha
         norm_u8 = np.clip(t * 255.0, 0, 255).astype(np.uint8)
@@ -284,7 +548,8 @@ def render_acoustic_overlay(
         draw_colorbar_and_hud(
             composite, roi_box, vmin_db, vmax_db, peak_db, peak_xy,
             ac_fov_deg=ac_fov_deg, cmap_name=cmap_name, active=active,
-            fps=fps, frame_id=frame_id, flags=flags, crc_errors=crc_errors, mode_label=mode_label,
+            fps=fps, frame_id=frame_id, flags=flags, crc_errors=crc_errors,
+            mode_label=mode_label, live_serial=live_serial, status_banner=status_banner,
         )
     return composite, peak_xy
 
@@ -319,8 +584,7 @@ def simulate_beamformed_db_grid(
 
     `sources`: list of (theta_deg, phi_deg, freqs_hz, amplitude_scale) tuples.
     """
-    mics = get_mic_positions(16)
-    delay_table = compute_grid_delay_table(mics, rows=rows, cols=cols, fov_deg=fov_deg, fs=FS)
+    mics, delay_table = _get_cached_sim_geometry(rows, cols, fov_deg)
     integrate_len = 128
     max_delay = max(64, int(np.max(delay_table)))
     n_samp = max_delay + integrate_len
@@ -374,7 +638,7 @@ def main(argv=None):
     ap.add_argument("--cam-vfov", type=float, default=48.0, help="Optical camera vertical FOV (deg)")
     ap.add_argument("--fov", type=float, default=DEFAULT_FOV_DEG, help="Acoustic grid FOV (deg)")
     ap.add_argument("--dr", type=float, default=10.0, help="Dynamic range window below peak (dB)")
-    ap.add_argument("--squelch", type=float, default=30.0, help="Noise-floor squelch threshold (dB)")
+    ap.add_argument("--squelch", type=float, default=DEFAULT_SQUELCH_DB, help="Noise-floor squelch threshold (dB)")
     ap.add_argument("--cmap", type=str, default="inferno", choices=COLORMAPS, help="Heatmap colormap")
     ap.add_argument("--sim-theta", type=float, default=None, help="Fixed azimuth angle for --sim")
     ap.add_argument("--sim-phi", type=float, default=None, help="Fixed elevation angle for --sim")
@@ -416,11 +680,10 @@ def main(argv=None):
             cap.release()
             cap = None
 
-    ser = None
-    parser = AcousticFrameParser()
+    reader = None
     if args.port:
-        import serial
-        ser = serial.Serial(args.port, args.baud, timeout=0.02)
+        reader = SerialFrameReader(args.port, baud=args.baud, timeout=0.02)
+        reader.start()
 
     cmap_idx = COLORMAPS.index(args.cmap)
     dr_db = args.dr
@@ -428,44 +691,45 @@ def main(argv=None):
     latest_db = np.full((DEFAULT_ROWS, DEFAULT_COLS), -3.0, dtype=np.float64)
     latest_id = 0
     latest_flags = None
+    last_seen_seq = 0
+    last_seen_disc = None
+    crc_errors = 0
     static_bg = make_synthetic_canvas(args.width, args.height)
     composite = static_bg.copy()
     has_drawn = False
     ui_dirty = True
     t0 = time.time()
     t_last = t0
-    t_last_frame = None
     fps = 0.0
 
     try:
         while True:
             if cap is not None:
                 ok, cam_frame = cap.read()
-                bg = cv2.resize(cam_frame, (args.width, args.height)) if ok else static_bg
+                bg = fit_camera_frame(cam_frame, args.width, args.height) if ok else static_bg
             else:
                 bg = static_bg
 
             now = time.time()
-            if args.port and ser is not None:
-                frames = []
-                waiting = ser.in_waiting
-                if waiting > 0:
-                    frames = parser.feed_bytes(ser.read(waiting))
-                    if frames:
-                        latest_db = frames[-1]["db"].reshape(DEFAULT_ROWS, DEFAULT_COLS)
-                        latest_id = frames[-1]["frame_id"]
-                        latest_flags = frames[-1]["flags"]
-                        if t_last_frame is not None:
-                            dt = max(now - t_last_frame, 1e-4)
-                            inst_fps = len(frames) / dt
-                            fps = inst_fps if fps == 0.0 else (0.85 * fps + 0.15 * inst_fps)
-                        t_last_frame = now
-                elif t_last_frame is not None and (now - t_last_frame) > 2.0:
-                    fps = 0.0
-                    t_last_frame = None
+            status_banner = None
+            if reader is not None:
+                latest_frame, seq, fps, crc_errors, serial_disconnected = reader.get_snapshot()
+                got_new = (seq != last_seen_seq) and (latest_frame is not None)
+                if got_new:
+                    last_seen_seq = seq
+                    latest_db = latest_frame["db"].reshape(DEFAULT_ROWS, DEFAULT_COLS)
+                    latest_id = latest_frame["frame_id"]
+                    latest_flags = latest_frame["flags"]
+                if serial_disconnected != last_seen_disc:
+                    last_seen_disc = serial_disconnected
                     ui_dirty = True
-                mode_lbl = "LIVE-TN20K"
-                need_redraw = (not has_drawn) or bool(frames) or (cap is not None) or ui_dirty
+
+                if serial_disconnected:
+                    mode_lbl = "DISCONNECTED"
+                    status_banner = f"SERIAL DISCONNECTED ({args.port}) - Reconnecting... Press R to retry or Q to quit"
+                else:
+                    mode_lbl = "LIVE-TN20K"
+                need_redraw = (not has_drawn) or got_new or (cap is not None) or ui_dirty
             else:
                 elapsed = now - t0
                 th = (14.0 * np.sin(elapsed * 0.9)) if args.sim_theta is None else args.sim_theta
@@ -487,7 +751,8 @@ def main(argv=None):
                     bg, latest_db, max_alpha=0.80, dynamic_range_db=dr_db, squelch_db=squelch_db,
                     cmap_name=COLORMAPS[cmap_idx], roi_box=roi_box, draw_crosshair=True, show_hud=True,
                     ac_fov_deg=args.fov, fps=fps, frame_id=latest_id, flags=latest_flags,
-                    crc_errors=parser.crc_errors, mode_label=mode_lbl,
+                    crc_errors=crc_errors, mode_label=mode_lbl,
+                    live_serial=bool(args.port), status_banner=status_banner,
                 )
                 cv2.imshow("Ultrasonic Acoustic Camera — Tang Nano 20K", composite)
                 has_drawn = True
@@ -516,17 +781,18 @@ def main(argv=None):
                 fname = f"acoustic_capture_{int(time.time())}.png"
                 save_image(fname, composite)
                 print(f"Saved snapshot: {fname}")
-            elif ser is not None and key in (ord("b"), ord("B")):
-                ser.write(b"b")
-            elif ser is not None and key in (ord("l"), ord("L")):
-                ser.write(b"s")
-            elif ser is not None and key in (ord("r"), ord("R")):
-                ser.write(b"r")
+            elif reader is not None and key in (ord("b"), ord("B")):
+                reader.send_command(b"b")
+            elif reader is not None and key in (ord("l"), ord("L")):
+                reader.send_command(b"s")
+            elif reader is not None and key in (ord("r"), ord("R")):
+                if not reader.send_command(b"r"):
+                    reader.request_reconnect()
     finally:
         if cap is not None:
             cap.release()
-        if ser is not None:
-            ser.close()
+        if reader is not None:
+            reader.stop()
         cv2.destroyAllWindows()
     return 0
 
