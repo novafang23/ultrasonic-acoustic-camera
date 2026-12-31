@@ -109,6 +109,8 @@ module uart_frame_tx #(
         endcase
     end
 
+    wire [15:0] crc_next = crc16_step(crc_reg, cur_tx_byte);
+
     always @(posedge clk_96m or negedge rst_n) begin
         if (!rst_n) begin
             wr_bank     <= 1'b0;
@@ -148,7 +150,7 @@ module uart_frame_tx #(
                     bit_idx  <= 4'd0;
                     baud_cnt <= 16'd0;
                     if (tx_byte_idx >= 8'd4 && tx_byte_idx < CRC_LO_IDX[7:0])
-                        crc_reg <= crc16_step(crc_reg, cur_tx_byte);
+                        crc_reg <= crc_next;
                     tx_state <= ST_SEND;
                 end
 

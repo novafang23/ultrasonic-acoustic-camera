@@ -387,7 +387,6 @@ module pdm_chain_frontend #(
         end
     end
 
-    // synthesis translate_off
     `ifndef SYNTHESIS
     initial begin
         if (SEC1_B0 != 18'sd16384) begin
@@ -396,14 +395,15 @@ module pdm_chain_frontend #(
         end
     end
 
-    always @(posedge clk_96m) begin
-        if (rst_n && !clr_active && tdm_start && tdm_active) begin
+    always @(posedge clk_96m or negedge rst_n) begin
+        if (!rst_n) begin
+            // Async reset matches rest of module (keeps Verilator SYNCASYNCNET clean)
+        end else if (!clr_active && tdm_start && tdm_active) begin
             $display("FATAL: pdm_chain_frontend TDM overrun (tdm_start while tdm_active, ch=%0d sec=%0d step=%0d)",
                      ch_idx, sec_idx, step);
             $finish;
         end
     end
     `endif
-    // synthesis translate_on
 
 endmodule
