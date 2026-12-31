@@ -43,13 +43,14 @@ module snapshot_beamformer #(
     localparam [3:0] ST_WARMUP   = 4'd0,
                      ST_CAPTURE  = 4'd1,
                      ST_LOAD_PX  = 4'd2,
-                     ST_SWEEP    = 4'd3,
-                     ST_DRAIN    = 4'd4,
-                     ST_LOG1     = 4'd5,
-                     ST_LOG1B    = 4'd6,
-                     ST_LOG2     = 4'd7,
-                     ST_LOG3     = 4'd8,
-                     ST_SYNC_CAP = 4'd9;
+                     ST_LOAD_PX2 = 4'd3,
+                     ST_SWEEP    = 4'd4,
+                     ST_DRAIN    = 4'd5,
+                     ST_LOG1     = 4'd6,
+                     ST_LOG1B    = 4'd7,
+                     ST_LOG2     = 4'd8,
+                     ST_LOG3     = 4'd9,
+                     ST_SYNC_CAP = 4'd10;
 
     // 4096 x 18 synchronous BSRAM (16 channels x 256 samples)
     (* ram_style = "block" *)
@@ -76,7 +77,9 @@ module snapshot_beamformer #(
     reg [15:0] cur_frame_id;
     reg [15:0] cur_peak_energy;
 
+    reg [NUM_MICS*DELAY_BITS-1:0] cur_delays_rom;
     reg [NUM_MICS*DELAY_BITS-1:0] cur_delays;
+    reg [11:0] rd_addr_reg;
     reg [8:0]  samp_idx;
     reg [4:0]  rd_ch;
     reg [4:0]  pipe_cnt;
@@ -104,15 +107,15 @@ module snapshot_beamformer #(
     wire        wr_en   = (state == ST_CAPTURE) && pcm_valid;
     wire [11:0] wr_addr = {pcm_ch_idx, wr_sample[7:0]};
 
-    wire [DELAY_BITS-1:0] ch_delay = cur_delays[rd_ch[3:0]*DELAY_BITS +: DELAY_BITS];
-    wire [7:0]            rd_s_ptr = samp_idx[7:0] - {1'b0, ch_delay};
-    wire [11:0]           rd_addr  = {rd_ch[3:0], rd_s_ptr};
+    wire [DELAY_BITS-1:0] ch_delay    = cur_delays[rd_ch[3:0]*DELAY_BITS +: DELAY_BITS];
+    wire [7:0]            rd_s_ptr    = samp_idx[7:0] - {1'b0, ch_delay};
+    wire [11:0]           rd_addr_nxt = {rd_ch[3:0], rd_s_ptr};
 
     reg signed [DATA_WIDTH-1:0] ram_rdata;
     always @(posedge clk_96m) begin
         if (wr_en)
             sample_ram[wr_addr] <= pcm_out;
-        ram_rdata <= sample_ram[rd_addr];
+        ram_rdata <= sample_ram[rd_addr_reg];
     end
 
     // Combinational mean power clamp to 36-bit unsigned
@@ -194,7 +197,9 @@ module snapshot_beamformer #(
             cur_pixel       <= 7'd0;
             cur_frame_id    <= 16'd0;
             cur_peak_energy <= 16'd0;
+            cur_delays_rom  <= {(NUM_MICS*DELAY_BITS){1'b0}};
             cur_delays      <= {(NUM_MICS*DELAY_BITS){1'b0}};
+            rd_addr_reg     <= 12'd0;
             samp_idx        <= 9'd0;
             rd_ch           <= 5'd0;
             pipe_cnt        <= 5'd0;
@@ -258,25 +263,32 @@ module snapshot_beamformer #(
                 end
 
                 ST_LOAD_PX: begin
-                    cur_delays <= delay_rom[cur_pixel];
-                    samp_idx   <= MAX_DELAY[8:0];
-                    rd_ch      <= 5'd0;
-                    pipe_cnt   <= 5'd0;
-                    acc_sum    <= 22'sd0;
-                    acc_power  <= {POWER_ACC_BITS{1'b0}};
-                    drain_cnt  <= 3'd0;
+                    cur_delays_rom <= delay_rom[cur_pixel];
+                    samp_idx       <= MAX_DELAY[8:0];
+                    rd_ch          <= 5'd0;
+                    pipe_cnt       <= 5'd0;
+                    acc_sum        <= 22'sd0;
+                    acc_power      <= {POWER_ACC_BITS{1'b0}};
+                    drain_cnt      <= 3'd0;
+                    state          <= ST_LOAD_PX2;
+                end
+
+                ST_LOAD_PX2: begin
+                    // Copy BSRAM delay word into fabric FFs before 16:1 channel delay mux
+                    cur_delays <= cur_delays_rom;
                     state      <= ST_SWEEP;
                 end
 
                 ST_SWEEP: begin
-                    pipe_cnt <= pipe_cnt + 5'd1;
+                    rd_addr_reg <= rd_addr_nxt;
+                    pipe_cnt    <= pipe_cnt + 5'd1;
                     if (rd_ch < 5'd15)
                         rd_ch <= rd_ch + 5'd1;
 
-                    if (pipe_cnt >= 5'd1 && pipe_cnt <= 5'd15)
+                    if (pipe_cnt >= 5'd2 && pipe_cnt <= 5'd16)
                         acc_sum <= acc_sum + {{4{ram_rdata[DATA_WIDTH-1]}}, ram_rdata};
 
-                    if (pipe_cnt == 5'd16) begin
+                    if (pipe_cnt == 5'd17) begin
                         // Complete 16-ch sum (exact bit-for-bit arithmetic right shift >>> 4)
                         bs_valid  <= 1'b1;
                         bs_18_reg <= beam_sum_full[21:4];
