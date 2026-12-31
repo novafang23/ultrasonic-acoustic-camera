@@ -227,6 +227,16 @@ module pdm_chain_frontend #(
     reg signed [17:0] wb_y1;
     reg signed [37:0] wb_mac;
 
+    // Single shared 18x18 signed DSP multiplier (unified CE=1 across mul_a/b/p infers hard MULT18X18)
+    wire signed [35:0] mul_prod       = mul_a_reg * mul_b_reg;
+
+    always @(posedge clk_96m) begin
+        if (!rst_n)
+            mul_p_reg <= 36'sd0;
+        else
+            mul_p_reg <= mul_prod;
+    end
+
     // Sign-extended 18x18 multiplier product for 38-bit MAC accumulation
     wire signed [37:0] mul_p_ext      = {{2{mul_p_reg[35]}}, mul_p_reg};
 
@@ -298,7 +308,6 @@ module pdm_chain_frontend #(
             xn_reg        <= 18'sd0;
             mul_a_reg     <= 18'sd0;
             mul_b_reg     <= 18'sd0;
-            mul_p_reg     <= 36'sd0;
             sec1_ff_a_reg <= 20'sd0;
             sec1_x1_reg   <= 18'sd0;
             sec1_ff_reg   <= 20'sd0;
@@ -315,6 +324,8 @@ module pdm_chain_frontend #(
         end else begin
             pcm_valid  <= 1'b0;
             wb_pending <= 1'b0;
+            mul_a_reg  <= 18'sd0;
+            mul_b_reg  <= 18'sd0;
 
             // Complete overlapped sec1 writeback & emit PCM output
             if (wb_pending) begin
@@ -350,7 +361,7 @@ module pdm_chain_frontend #(
                         3'd1: begin
                             if (sec_idx)
                                 sec1_ff_reg <= sec1_ff_a_reg - $signed({sec1_x1_reg[17], sec1_x1_reg, 1'b0});
-                            mul_p_reg <= mul_a_reg * mul_b_reg; // sec0: (ff>>>4) * b0 (18x18)
+                            // mul_p_reg captures sec0 (ff>>>4) * b0 via shared 18x18 DSP
                             mul_a_reg <= st_y1;
                             mul_b_reg <= sec_idx ? SEC1_FB1 : SEC0_FB1;
                             step      <= 3'd2;
@@ -359,14 +370,14 @@ module pdm_chain_frontend #(
                             // Pre-load +8192 rounding offset (14'h2000 for sec1 -> zero extra adder)
                             acc       <= sec_idx ? $signed({{4{sec1_ff_reg[19]}}, sec1_ff_reg, 14'h2000})
                                                  : ((mul_p_ext <<< 4) + 38'sd8192);
-                            mul_p_reg <= mul_a_reg * mul_b_reg;       // fb1 * y1 (18x18)
+                            // mul_p_reg captures fb1 * y1 via shared 18x18 DSP
                             mul_a_reg <= st_y2;
                             mul_b_reg <= sec_idx ? SEC1_FB2 : SEC0_FB2;
                             step      <= 3'd3;
                         end
                         3'd3: begin
                             acc       <= acc + mul_p_ext;             // ff + fb1
-                            mul_p_reg <= mul_a_reg * mul_b_reg;       // fb2 * y2 (18x18)
+                            // mul_p_reg captures fb2 * y2 via shared 18x18 DSP
                             step      <= 3'd4;
                         end
                         3'd4: begin
@@ -401,6 +412,7 @@ module pdm_chain_frontend #(
     end
 
     `ifndef SYNTHESIS
+    // synthesis translate_off
     initial begin
         if (SEC1_B0 != 18'sd16384) begin
             $display("FATAL: pdm_chain_frontend requires SEC1_B0 == 16384 (2^14) for single-18x18-DSP shift path, got %0d", SEC1_B0);
@@ -417,6 +429,7 @@ module pdm_chain_frontend #(
             $finish;
         end
     end
+    // synthesis translate_on
     `endif
 
 endmodule

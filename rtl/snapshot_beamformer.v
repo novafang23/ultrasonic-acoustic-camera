@@ -59,11 +59,13 @@ module snapshot_beamformer #(
     reg [NUM_MICS*DELAY_BITS-1:0] delay_rom [0:NUM_PIXELS-1];
 
     `ifndef SYNTHESIS
+    // synthesis translate_off
     integer init_i;
     initial begin
         for (init_i = 0; init_i < 4096; init_i = init_i + 1)
             sample_ram[init_i] = {DATA_WIDTH{1'b0}};
     end
+    // synthesis translate_on
     `endif
 
     initial begin

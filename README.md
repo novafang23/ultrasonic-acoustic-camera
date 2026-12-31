@@ -52,6 +52,7 @@ flowchart LR
 | **Telemetry Link** | Protocol v2 (`252` bytes/frame, `uint16 LE` CRC-16/CCITT-FALSE) over onboard BL616 USB-UART @ `921,600` baud 8N1 |
 | **Compute Throughput** | ~326 raw frames/s from beamformer pipeline (`0.32 ms` capture + `2.75 ms` 121-pixel sweep = `3.07 ms`/frame); `921,600` baud UART supports up to `~366 FPS` (`2.73 ms`/frame), so sustained streaming is beamformer-paced (`~326 FPS`) |
 | **DSP Block Usage** | 2× native `18×18` multipliers (1× true `18×18` TDM biquad + 1× `18×18` beamformer squarer) |
+| **Verified Utilization (`GW2AR-18C`)** | **Gowin EDA `V1.9.11.03`:** `6,498/20,736` Logic (`32%`: `2,113` LUT, `3,989` ALU, `66` SSRAM), `5,819/15,750` FF (`37%`, `0` latches), `11/46` BSRAM (`24%`), `2× MULT18X18` (`5%`), **`126.51 MHz`** Fmax (`+2.51 ns` setup / `+0.07 ns` hold, `291.3 mW`) · **OSS (`Yosys + nextpnr-himbaechel`):** `7,362` LUT4 (`35%`), `4,572` ALU (`29%`), `6,791` DFF (`43%`), `8/46` BSRAM (`17%`), `2× MULT18X18` (`4%`), **`104.87 MHz`** Fmax |
 | **Standalone BIST** | On-chip 16-channel 35 kHz synthetic Vogel spiral PDM wavefront (`rtl/synth_pdm_bist.v`) for zero-hardware demos |
 
 ---
@@ -102,6 +103,8 @@ make -C fpga/tang_nano_20k oss flash-oss          # Open-source Yosys + nextpnr-
 | :--- | :--- | :--- |
 | `python -m unittest discover -s tests -v` | **40 / 40 PASSED** *(39 + 1 skipped without KiCad 10)* | Covers Vogel spiral continuous wavefront physics, CIC droop comp, Mitchell log2-u16 accuracy, UART v2 CRC-16 resync, Tang Nano 20K PLL/reset/CST/SDC/OSS/BSRAM/coeff checks, modulo-20 `pdm_rx` tap & multi-frame `ST_SYNC_CAP` sims, crosshair-to-heatmap alignment & threaded serial reader, PCB geometry/fab/hygiene, and full RTL + KiCad ERC/DRC/EMC (note: external KiCad/EMC analyzer scripts run only when installed alongside KiCad 10) |
 | `python sim/verify_all.py` (Icarus Verilog) | **ALL PASSED** | `tb_frontend.v` (`ENABLE_CIC_COMP=0` & `1`, bit-exact, 1-adder/cycle CIC) + `tb_beamformer.v` (11×11 on-axis pixel 60 & off-axis pixel 85) + `tb_system_e2e.v` (datasheet-correct DDR PDM `SWAP_LR=1` → CRC-16 UART → Python GUI parser) |
+| Gowin EDA `V1.9.11.03` (`gw_sh build_gowin.tcl`) | **PASS (`126.51 MHz` @ 96 MHz)** | `0` setup violations (`WNS = +2.512 ns`, Slow 0.95 V 85 °C), `0` hold violations (`WHS = +0.074 ns`, Fast 1.05 V 0 °C), `0` latches, `32%` Logic / `37%` FF / `24%` BSRAM / `2× MULT18X18`, `291.3 mW` (`33.7 °C` Tj), `.fs` bitstream built |
+| OSS FPGA CI (`Yosys + nextpnr-himbaechel + Apicula`) | **PASS (`104.87 MHz` @ 96 MHz)** | Automated on every push in GitHub Actions: Verilator `-Wall` (`0` warnings on both tops), full PnR on `GW2AR-LV18QN88C8/I7`, packed `.fs` artifact uploaded |
 | KiCad 10 ERC (`--severity-all`) | **0 errors** | 37 style-only `lib_symbol_mismatch` warnings against default KiCad 10 symbol styling; 0 electrical errors |
 | KiCad 10 DRC (`--schematic-parity`) | **0 copper / clearance / silk / hole / thermal / unconnected / parity errors** | 16 intentional `lib_footprint_mismatch` warnings on `MK1..MK16` due to Knowles-specified `Ø0.65 mm` acoustic port drill (default library uses `0.50 mm`) |
 | Gerber Completeness (`analyze_gerbers.py`) | **11 / 11 layers + PTH/NPTH complete (`0` errors)** | 1 benign `GR-004` heuristic note (140 SMD paste flashes = 100% of SMD pads vs 417 total copper flashes including vias, PTH, TP, and fiducials) |
