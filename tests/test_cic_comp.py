@@ -34,7 +34,7 @@ class TestCICDroopComp(unittest.TestCase):
     def test_verilog_frontend_comp_bit_exact(self):
         rtl_dir = os.path.join(_ROOT, "rtl")
         sim_dir = os.path.join(_ROOT, "sim")
-        nb = 3200
+        nb = 4000
         ns = nb // 8
         qb = S.quantize_sos(S.design(("butter", 2)))
         bits_list, cic_list, pcm_list = [], [], []
@@ -62,7 +62,9 @@ class TestCICDroopComp(unittest.TestCase):
             vvp_bin = os.path.join(tmpdir, "sim_comp.vvp")
             comp = subprocess.run(
                 [
-                    "iverilog", "-g2012", "-Ptb_frontend.ENABLE_CIC_COMP=1",
+                    "iverilog", "-g2012",
+                    "-Ptb_frontend.ENABLE_CIC_COMP=1",
+                    f"-Ptb_frontend.NB={nb}",
                     "-o", vvp_bin,
                     os.path.join(sim_dir, "tb_frontend.v"),
                     os.path.join(rtl_dir, "pdm_chain_frontend.v"),
@@ -73,6 +75,7 @@ class TestCICDroopComp(unittest.TestCase):
             )
             self.assertEqual(comp.returncode, 0, comp.stderr)
             sim = subprocess.run(["vvp", vvp_bin], capture_output=True, text=True, cwd=tmpdir)
+            self.assertNotIn("Not enough words", sim.stdout + sim.stderr)
             self.assertIn("RESULT: PASS (bit-exact)", sim.stdout, sim.stdout)
 
 

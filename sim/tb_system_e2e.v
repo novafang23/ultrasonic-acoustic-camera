@@ -31,18 +31,21 @@ module tb_system_e2e;
         end
     end
 
+    // Knowles SPH0641LU4H-1 Rev B datasheet polarity:
+    //   SELECT=VDD (odd channels 2*gi+1) drives on RISING edge (valid while pdm_clk_out == 1)
+    //   SELECT=GND (even channels 2*gi)  drives on FALLING edge (valid while pdm_clk_out == 0)
     wire [7:0] pdm_data_in;
     genvar gi;
     generate
         for (gi = 0; gi < 8; gi = gi + 1) begin : gen_ddr
-            assign pdm_data_in[gi] = pdm_clk_out ? cur_word[2*gi] : cur_word[2*gi + 1];
+            assign pdm_data_in[gi] = pdm_clk_out ? cur_word[2*gi + 1] : cur_word[2*gi];
         end
     endgenerate
 
     acoustic_camera_top #(
         .ENABLE_CIC_COMP (1),
-        .SWAP_LR         (0),
-        .SAMPLE_TAP      (9),
+        .SWAP_LR         (1),
+        .SAMPLE_TAP      (11),
         .INTEGRATE_LOG2  (5),
         .WARMUP_SAMPLES  (128),
         .CLKS_PER_BIT    (CLKS_PER_BIT),

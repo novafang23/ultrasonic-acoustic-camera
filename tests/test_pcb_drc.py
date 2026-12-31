@@ -331,6 +331,13 @@ class TestPcbGeometryAndDrc(unittest.TestCase):
                 self.assertEqual(summary.get("by_severity", {}).get("error", 0), 0, f"EMC errors: {emc_data.get('findings')}")
                 self.assertGreaterEqual(summary.get("emc_risk_score", 0.0), 85.0)
 
+    def test_rebuild_pcb_script_hygiene(self):
+        src = (PCB_DIR / "rebuild_pcb.py").read_text(encoding="utf-8")
+        self.assertNotIn("check=False", src, "kicad-cli invocations in rebuild_pcb.py must use check=True")
+        for dead_sym in ("route_pair_and_stitch", "route_p2p", "_seg_bbox_dist", "self.net_cells"):
+            self.assertNotIn(dead_sym, src, f"Dead helper {dead_sym} should be removed from rebuild_pcb.py")
+        self.assertIn('shutil.which("kicad-cli")', src)
+
 
 if __name__ == "__main__":
     unittest.main()

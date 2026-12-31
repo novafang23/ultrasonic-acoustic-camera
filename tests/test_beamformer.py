@@ -114,6 +114,96 @@ class TestBeamformer(unittest.TestCase):
             sim = subprocess.run(["vvp", vvp_bin], capture_output=True, text=True, cwd=tmpdir)
             self.assertIn("SNAPSHOT_BEAMFORMER: PASS", sim.stdout, sim.stdout)
 
+    @unittest.skipUnless(shutil.which("iverilog") and shutil.which("vvp"), "iverilog/vvp not installed")
+    def test_verilog_snapshot_beamformer_multiframe_no_channel_slip(self):
+        tb_src = r"""
+`timescale 1ns/1ps
+module tb_bf_sync;
+    reg clk = 1'b0;
+    always #5.2083 clk = ~clk;
+    reg rst_n = 1'b0;
+    reg pcm_valid = 1'b0;
+    reg [3:0] pcm_ch_idx = 4'd0;
+    reg signed [17:0] pcm_out = 18'sd0;
+    wire pixel_valid, frame_done;
+    wire [6:0] pixel_idx;
+    wire [15:0] pixel_energy, frame_id, peak_energy_out;
+
+    snapshot_beamformer #(
+        .NUM_MICS(16), .NUM_PIXELS(121), .DELAY_BITS(7), .DATA_WIDTH(18),
+        .MAX_DELAY(64), .INTEGRATE_LOG2(7), .WARMUP_SAMPLES(4),
+        .DELAY_ROM_FILE("delay_rom.hex")
+    ) dut (
+        .clk_96m(clk), .rst_n(rst_n),
+        .pcm_valid(pcm_valid), .pcm_ch_idx(pcm_ch_idx), .pcm_out(pcm_out),
+        .pixel_valid(pixel_valid), .pixel_idx(pixel_idx), .pixel_energy(pixel_energy),
+        .frame_done(frame_done), .frame_id(frame_id), .peak_energy_out(peak_energy_out)
+    );
+
+    integer cyc_in_samp = 0, samp_num = 0, frame_cnt = 0, ch, errs = 0;
+    integer ref_samp;
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            pcm_valid <= 1'b0; pcm_ch_idx <= 4'd0; pcm_out <= 18'sd0;
+            cyc_in_samp <= 0; samp_num <= 0;
+        end else begin
+            pcm_valid <= 1'b0;
+            if ((cyc_in_samp % 10) == 0 && cyc_in_samp < 160) begin
+                pcm_valid <= 1'b1;
+                pcm_ch_idx <= cyc_in_samp / 10;
+                pcm_out <= (samp_num * 16) + (cyc_in_samp / 10);
+            end
+            if (cyc_in_samp == 159) begin
+                cyc_in_samp <= 0;
+                samp_num <= samp_num + 1;
+            end else begin
+                cyc_in_samp <= cyc_in_samp + 1;
+            end
+        end
+    end
+
+    always @(posedge clk) begin
+        if (frame_done)
+            frame_cnt <= frame_cnt + 1;
+        if (frame_cnt == 1 && dut.state == 3'd1 && dut.wr_sample == 9'd1 && pcm_valid && pcm_ch_idx == 4'd0) begin
+            ref_samp = dut.sample_ram[{4'd0, 8'd0}] / 16;
+            for (ch = 0; ch < 16; ch = ch + 1) begin
+                if ((dut.sample_ram[{ch[3:0], 8'd0}] / 16) != ref_samp || ref_samp < 1000)
+                    errs = errs + 1;
+            end
+            if (errs == 0)
+                $display("BF_SYNC_PASS frame2_idx0_samp=%0d", ref_samp);
+            else
+                $display("BF_SYNC_FAIL errs=%0d ref=%0d", errs, ref_samp);
+            $finish;
+        end
+    end
+
+    initial begin
+        repeat (5) @(posedge clk); #1; rst_n = 1'b1;
+        repeat (450000) @(posedge clk);
+        $display("BF_SYNC_TIMEOUT");
+        $finish;
+    end
+endmodule
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            shutil.copy(os.path.join(_ROOT, "rtl", "delay_rom.hex"), os.path.join(tmpdir, "delay_rom.hex"))
+            tb_path = os.path.join(tmpdir, "tb_bf_sync.v")
+            with open(tb_path, "w", encoding="utf-8") as fh:
+                fh.write(tb_src)
+            vvp_bin = os.path.join(tmpdir, "sim_bf_sync.vvp")
+            res = subprocess.run(
+                [
+                    "iverilog", "-g2012", "-o", vvp_bin,
+                    tb_path, os.path.join(_ROOT, "rtl", "snapshot_beamformer.v"),
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            sim = subprocess.run(["vvp", vvp_bin], capture_output=True, text=True, cwd=tmpdir)
+            self.assertIn("BF_SYNC_PASS", sim.stdout, sim.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

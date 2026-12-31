@@ -3,7 +3,7 @@
 // Bit-Exact Testbench for rtl/pdm_chain_frontend.v (CIC -> Optional Comp -> 1-DSP TDM Biquad)
 module tb_frontend;
     parameter ENABLE_CIC_COMP = 0;
-    localparam NB = 4000;
+    parameter NB = 4000;
     localparam NS = NB / 8;
 
     reg clk = 1'b0;
@@ -73,7 +73,7 @@ module tb_frontend;
 
     always @(posedge clk) if (cic_valid) begin
         if (cic_n < NS) begin
-            if (cic_ch0_dbg !== exp_cic[cic_n]) begin
+            if ((^cic_ch0_dbg === 1'bx) || (^exp_cic[cic_n] === 1'bx) || (cic_ch0_dbg !== exp_cic[cic_n])) begin
                 cic_err = cic_err + 1;
                 if (cic_err <= 3)
                     $display("CIC mismatch k=%0d got=%h exp=%h", cic_n, cic_ch0_dbg, exp_cic[cic_n]);
@@ -85,7 +85,8 @@ module tb_frontend;
     always @(posedge clk) if (pcm_valid) begin
         if (ch_n[pcm_ch_idx] < NS) begin
             pcm_tot = pcm_tot + 1;
-            if (pcm_out !== exp_pcm[ch_n[pcm_ch_idx]*16 + pcm_ch_idx]) begin
+            if ((^pcm_out === 1'bx) || (^exp_pcm[ch_n[pcm_ch_idx]*16 + pcm_ch_idx] === 1'bx) ||
+                (pcm_out !== exp_pcm[ch_n[pcm_ch_idx]*16 + pcm_ch_idx])) begin
                 pcm_err = pcm_err + 1;
                 if (pcm_err <= 5)
                     $display("PCM mismatch ch=%0d k=%0d got=%h exp=%h",

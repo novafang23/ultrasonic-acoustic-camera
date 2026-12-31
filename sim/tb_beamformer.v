@@ -51,6 +51,10 @@ module tb_beamformer;
     reg [15:0] max_val = 16'd0;
     reg got_frame = 1'b0;
     integer k, m;
+    integer f1_ok = 0, f2_ok = 0;
+    integer off_d [0:15];
+    integer off_max_d = 0;
+    integer lag_m;
 
     always @(posedge clk) begin
         if (pixel_valid) begin
@@ -78,7 +82,15 @@ module tb_beamformer;
         rst_n = 1'b1;
         repeat (5) @(posedge clk);
 
-        // Push in-phase 35 kHz on-axis wavefront (true source at (0, 0) -> pixel 60)
+        // Extract off-axis (+12 deg, -8 deg) -> row 7, col 8 -> pixel 85 delays from delay_rom
+        off_max_d = 0;
+        for (m = 0; m < 16; m = m + 1) begin
+            off_d[m] = dut.delay_rom[85][m*7 +: 7];
+            if (off_d[m] > off_max_d)
+                off_max_d = off_d[m];
+        end
+
+        // Frame 1: in-phase 35 kHz on-axis wavefront (true source at (0, 0) -> pixel 60)
         for (k = 0; k < 140; k = k + 1) begin
             for (m = 0; m < 16; m = m + 1) begin
                 @(posedge clk); #1;
@@ -91,20 +103,43 @@ module tb_beamformer;
             repeat (140) @(posedge clk);
         end
 
-        // Wait for snapshot compute to finish all 121 pixels
-        repeat (100000) begin
+        // Wait for Frame 1 snapshot compute to finish all 121 pixels
+        for (k = 0; k < 100000 && !got_frame; k = k + 1)
             @(posedge clk);
-            if (got_frame)
-                k = 999999;
+
+        $display("Frame1 on-axis  pixels=%0d peak_idx=%0d peak_energy=%0d center60=%0d corner0=%0d",
+                 pix_cnt, max_idx, max_val, frame_energies[60], frame_energies[0]);
+        f1_ok = (got_frame && pix_cnt == 121 && max_idx == 60 && max_val > frame_energies[0]);
+
+        // Frame 2: off-axis (+12 deg, -8 deg -> pixel 85) wavefront (catches delay-sign inversion!)
+        got_frame = 1'b0;
+        pix_cnt   = 0;
+        max_idx   = 0;
+        max_val   = 16'd0;
+        for (k = 0; k < 140; k = k + 1) begin
+            for (m = 0; m < 16; m = m + 1) begin
+                lag_m = off_max_d - off_d[m];
+                @(posedge clk); #1;
+                pcm_valid  <= 1'b1;
+                pcm_ch_idx <= m[3:0];
+                pcm_out    <= wave_lut[(k + 170 - lag_m) % 17];
+            end
+            @(posedge clk); #1;
+            pcm_valid <= 1'b0;
+            repeat (140) @(posedge clk);
         end
 
-        $display("Snapshot pixels=%0d peak_idx=%0d peak_energy=%0d center60=%0d corner0=%0d",
-                 pix_cnt, max_idx, max_val, frame_energies[60], frame_energies[0]);
+        for (k = 0; k < 100000 && !got_frame; k = k + 1)
+            @(posedge clk);
 
-        if (got_frame && pix_cnt == 121 && max_idx == 60 && max_val > frame_energies[0])
+        $display("Frame2 off-axis pixels=%0d peak_idx=%0d peak_energy=%0d target85=%0d mirror35=%0d",
+                 pix_cnt, max_idx, max_val, frame_energies[85], frame_energies[35]);
+        f2_ok = (got_frame && pix_cnt == 121 && max_idx == 85 && frame_energies[85] > frame_energies[35]);
+
+        if (f1_ok && f2_ok)
             $display("SNAPSHOT_BEAMFORMER: PASS");
         else
-            $display("SNAPSHOT_BEAMFORMER: FAIL");
+            $display("SNAPSHOT_BEAMFORMER: FAIL (f1_ok=%0d f2_ok=%0d)", f1_ok, f2_ok);
         $finish;
     end
 endmodule
