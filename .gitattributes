@@ -1,0 +1,42 @@
+# Normalize line endings across Windows/Linux/macOS to prevent CRLF churn
+* text=auto eol=lf
+
+*.v text eol=lf
+*.sv text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.hex text eol=lf
+*.cst text eol=lf
+*.sdc text eol=lf
+*.tcl text eol=lf
+*.gprj text eol=lf
+Makefile text eol=lf
+*.csv text eol=lf
+*.kicad_sch text eol=lf
+*.kicad_pcb text eol=lf
+*.kicad_pro text eol=lf
+*.kicad_dru text eol=lf
+*.kicad_mod text eol=lf
+*.kicad_sym text eol=lf
+*.gtl text eol=lf
+*.gbl text eol=lf
+*.g1 text eol=lf
+*.g2 text eol=lf
+*.gts text eol=lf
+*.gbs text eol=lf
+*.gtp text eol=lf
+*.gbp text eol=lf
+*.gto text eol=lf
+*.gbo text eol=lf
+*.gm1 text eol=lf
+*.gbr text eol=lf
+*.gbrjob text eol=lf
+*.drl text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.zip binary
+*.pdf binary
+*.docx binary
