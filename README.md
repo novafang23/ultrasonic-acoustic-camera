@@ -1,7 +1,6 @@
 # Ultrasonic Acoustic Camera (Tang Nano 20K + 4-Layer Vogel Spiral Array)
 
-<!-- Replace <OWNER>/<REPO> after pushing to GitHub to activate the live CI badge -->
-[![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![CI](https://github.com/novafang23/ultrasonic-acoustic-camera/actions/workflows/ci.yml/badge.svg)](https://github.com/novafang23/ultrasonic-acoustic-camera/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 An open-source, **~$65 BOM** 16-channel ultrasonic acoustic imager that visualizes compressed-air leaks, corona discharges, and bearing faults (25–45 kHz) overlaid in real time on optical video — built around a **Sipeed Tang Nano 20K (`GW2AR-LV18QN88C8/I7`)** FPGA and a custom **4-layer 0.8 mm JLCPCB (`JLC04081H-3313`)** Vogel Golden-Angle Spiral MEMS array PCB.
