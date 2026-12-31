@@ -36,15 +36,18 @@ module tang_nano_20k_top #(
         .pll_lock (pll_lock)
     );
 
-    // 2-FF reset synchronizer bridge (async assert on PLL unlock / S1 press, sync soft reset & deassert)
+    // 2-FF reset synchronizer bridge (pure async assert on PLL unlock; sync S1 btn_rst & UART soft_rst_req)
+    (* ASYNC_REG = "TRUE" *) reg [1:0] rst_btn_sync;
     reg [1:0] rst_sync;
     reg       soft_rst_req;
-    wire      async_rst_n = pll_lock & ~btn_rst;
+    wire      async_rst_n = pll_lock;
 
     always @(posedge clk_96m or negedge async_rst_n) begin
         if (!async_rst_n)
             rst_sync <= 2'b00;
         else if (soft_rst_req)
+            rst_sync <= 2'b00;
+        else if (rst_btn_sync[1])
             rst_sync <= 2'b00;
         else
             rst_sync <= {rst_sync[0], 1'b1};
@@ -74,6 +77,7 @@ module tang_nano_20k_top #(
 
     always @(posedge clk_96m or negedge pll_lock) begin
         if (!pll_lock) begin
+            rst_btn_sync   <= 2'b00;
             btn_sync       <= 2'b00;
             btn_prev       <= 1'b0;
             btn_hold_cnt   <= 27'd0;
@@ -91,7 +95,8 @@ module tang_nano_20k_top #(
             soft_rst_req <= 1'b0;
             urx_valid    <= 1'b0;
 
-            btn_sync <= {btn_sync[0], btn_mode};
+            rst_btn_sync <= {rst_btn_sync[0], btn_rst};
+            btn_sync     <= {btn_sync[0], btn_mode};
             btn_prev <= btn_sync[1];
 
             if (btn_sync[1]) begin
@@ -165,8 +170,8 @@ module tang_nano_20k_top #(
 
     acoustic_camera_top #(
         .ENABLE_CIC_COMP (1),
-        .SWAP_LR         (0),
-        .SAMPLE_TAP      (9),
+        .SWAP_LR         (1),
+        .SAMPLE_TAP      (11),
         .INTEGRATE_LOG2  (7),
         .WARMUP_SAMPLES  (128),
         .CLKS_PER_BIT    (CLKS_PER_BIT),

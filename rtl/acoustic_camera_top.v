@@ -4,8 +4,8 @@
 // 8-wire DDR PDM -> (optional BIST mux) -> CIC+Comp+Biquad -> Snapshot 11x11 DAS -> CRC-16 UART TX
 module acoustic_camera_top #(
     parameter ENABLE_CIC_COMP = 1,
-    parameter SWAP_LR         = 0,
-    parameter SAMPLE_TAP      = 9,
+    parameter SWAP_LR         = 1,
+    parameter SAMPLE_TAP      = 11,
     parameter INTEGRATE_LOG2  = 7,
     parameter WARMUP_SAMPLES  = 128,
     parameter CLKS_PER_BIT    = 104,

@@ -19,7 +19,7 @@ module synth_pdm_bist (
     reg [22:0] orbit_cnt;
     reg [1:0]  pose_idx;
 
-    // Coarse 16-channel quarter-wave sine LUT (signed -100..+100)
+    // Coarse 16-point full-cycle sine LUT (signed -100..+100)
     function signed [7:0] sin16;
         input [3:0] idx;
         begin

@@ -30,18 +30,15 @@ module uart_frame_tx #(
     localparam integer CRC_HI_IDX    = CRC_LO_IDX + 1;           // 251
 
     localparam [1:0] ST_IDLE = 2'd0,
-                     ST_LOAD = 2'd1,
-                     ST_SEND = 2'd2;
+                     ST_WAIT = 2'd1,
+                     ST_LOAD = 2'd2,
+                     ST_SEND = 2'd3;
 
-    // 256 x 16-bit ping-pong frame buffer (2 banks of 128 words)
-    (* ram_style = "distributed" *)
+    // 256 x 16-bit synchronous simple dual-port BSRAM ping-pong buffer (1x 18 Kb BSRAM).
+    // Kept in a reset-free clocked block with registered read so both Gowin EDA and
+    // Yosys/Apicula infer hard BSRAM instead of 3,900+ FFs and 15k MUXes.
+    (* ram_style = "block" *)
     reg [15:0] frame_mem [0:255];
-
-    integer init_i;
-    initial begin
-        for (init_i = 0; init_i < 256; init_i = init_i + 1)
-            frame_mem[init_i] = 16'd0;
-    end
 
     reg        wr_bank;
     reg        tx_bank;
@@ -77,8 +74,18 @@ module uart_frame_tx #(
 
     wire [7:0]  payload_offset = tx_byte_idx - 8'd8;
     wire [6:0]  rd_pix_idx     = payload_offset[7:1];
-    wire [15:0] rd_pix_word    = frame_mem[{tx_bank, rd_pix_idx}];
-    reg  [7:0]  cur_tx_byte;
+    wire [7:0]  mem_wr_addr    = {wr_bank, pixel_idx};
+    wire [7:0]  mem_rd_addr    = {tx_bank, rd_pix_idx};
+    reg  [15:0] rd_pix_word;
+
+    // Reset-free synchronous simple dual-port BSRAM inference block
+    always @(posedge clk_96m) begin
+        if (pixel_valid)
+            frame_mem[mem_wr_addr] <= pixel_energy;
+        rd_pix_word <= frame_mem[mem_rd_addr];
+    end
+
+    reg [7:0] cur_tx_byte;
 
     always @(*) begin
         cur_tx_byte = 8'h00;
@@ -116,9 +123,6 @@ module uart_frame_tx #(
             baud_cnt    <= 16'd0;
             uart_tx     <= 1'b1;
         end else begin
-            if (pixel_valid)
-                frame_mem[{wr_bank, pixel_idx}] <= pixel_energy;
-
             if (frame_done && (tx_state == ST_IDLE)) begin
                 tx_bank     <= wr_bank;
                 wr_bank     <= ~wr_bank;
@@ -126,12 +130,17 @@ module uart_frame_tx #(
                 tx_flags    <= flags_byte;
                 crc_reg     <= 16'hFFFF;
                 tx_byte_idx <= 8'd0;
-                tx_state    <= ST_LOAD;
+                tx_state    <= ST_WAIT;
             end
 
             case (tx_state)
                 ST_IDLE: begin
                     uart_tx <= 1'b1;
+                end
+
+                ST_WAIT: begin
+                    // 1-cycle synchronous BSRAM read latency before latching cur_tx_byte
+                    tx_state <= ST_LOAD;
                 end
 
                 ST_LOAD: begin
@@ -152,7 +161,7 @@ module uart_frame_tx #(
                                 tx_state <= ST_IDLE;
                             end else begin
                                 tx_byte_idx <= tx_byte_idx + 8'd1;
-                                tx_state    <= ST_LOAD;
+                                tx_state    <= ST_WAIT;
                             end
                         end else begin
                             bit_idx  <= bit_idx + 4'd1;

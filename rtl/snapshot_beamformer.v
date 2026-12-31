@@ -40,13 +40,14 @@ module snapshot_beamformer #(
     localparam [8:0]   CAPTURE_LAST     = CAPTURE_LAST_INT[8:0];
     localparam integer POWER_ACC_BITS = 36 + INTEGRATE_LOG2 + 1;
 
-    localparam [2:0] ST_WARMUP  = 3'd0,
-                     ST_CAPTURE = 3'd1,
-                     ST_LOAD_PX = 3'd2,
-                     ST_SWEEP   = 3'd3,
-                     ST_DRAIN   = 3'd4,
-                     ST_LOG1    = 3'd5,
-                     ST_LOG2    = 3'd6;
+    localparam [2:0] ST_WARMUP   = 3'd0,
+                     ST_CAPTURE  = 3'd1,
+                     ST_LOAD_PX  = 3'd2,
+                     ST_SWEEP    = 3'd3,
+                     ST_DRAIN    = 3'd4,
+                     ST_LOG1     = 3'd5,
+                     ST_LOG2     = 3'd6,
+                     ST_SYNC_CAP = 3'd7;
 
     // 4096 x 18 synchronous BSRAM (16 channels x 256 samples)
     (* ram_style = "block" *)
@@ -272,10 +273,18 @@ module snapshot_beamformer #(
                         cur_frame_id    <= cur_frame_id + 16'd1;
                         peak_energy_out <= (log2_code_comb > cur_peak_energy) ? log2_code_comb : cur_peak_energy;
                         wr_sample       <= 9'd0;
-                        state           <= ST_CAPTURE;
+                        state           <= ST_SYNC_CAP;
                     end else begin
                         cur_pixel <= cur_pixel + 7'd1;
                         state     <= ST_LOAD_PX;
+                    end
+                end
+
+                ST_SYNC_CAP: begin
+                    // Align next capture boundary cleanly to ch 0 so sample_ram[*, 0] never holds stale data
+                    if (pcm_valid && (pcm_ch_idx == 4'd15)) begin
+                        wr_sample <= 9'd0;
+                        state     <= ST_CAPTURE;
                     end
                 end
 

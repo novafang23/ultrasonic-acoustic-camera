@@ -47,27 +47,66 @@ module pdm_chain_frontend #(
     end
 
     // -------------------------------------------------------------------------
-    // Stage 1a/1b: Pipelined CIC N=4, R=8 (integrators and combs in separate cycles)
+    // Stage 1a/1b: Fully Pipelined CIC N=4, R=8 (1 single 14-bit add/sub per 96 MHz cycle)
+    //   Cycles 0..3 after pdm_valid_in (every 20 cycles): i1 -> i2 -> i3 -> i4
+    //   Cycles 4..7 on decimated samples (every 160 cycles): c1 -> c2 -> c3 -> c4
+    //   Cycle 8: comb_strobe pulses (exact 160-cycle period, zero multicycle constraints needed)
     // -------------------------------------------------------------------------
     reg [2:0] dec_cnt;
-    reg       comb_req;
+    reg       int_s2, int_s3, int_s4;
+    reg       dec_at_s2, dec_at_s3, dec_at_s4;
+    reg       comb_s1, comb_s2, comb_s3, comb_s4;
     reg       comb_strobe;
 
     always @(posedge clk_96m or negedge rst_n) begin
         if (!rst_n) begin
             dec_cnt     <= 3'd0;
-            comb_req    <= 1'b0;
+            int_s2      <= 1'b0;
+            int_s3      <= 1'b0;
+            int_s4      <= 1'b0;
+            dec_at_s2   <= 1'b0;
+            dec_at_s3   <= 1'b0;
+            dec_at_s4   <= 1'b0;
+            comb_s1     <= 1'b0;
+            comb_s2     <= 1'b0;
+            comb_s3     <= 1'b0;
+            comb_s4     <= 1'b0;
             comb_strobe <= 1'b0;
         end else begin
-            comb_req    <= 1'b0;
+            int_s2      <= 1'b0;
+            int_s3      <= 1'b0;
+            int_s4      <= 1'b0;
+            dec_at_s2   <= 1'b0;
+            dec_at_s3   <= 1'b0;
+            dec_at_s4   <= 1'b0;
+            comb_s1     <= 1'b0;
+            comb_s2     <= 1'b0;
+            comb_s3     <= 1'b0;
+            comb_s4     <= 1'b0;
             comb_strobe <= 1'b0;
             if (!clr_active) begin
                 if (pdm_valid_in) begin
-                    if (dec_cnt == 3'd0)
-                        comb_req <= 1'b1;
-                    dec_cnt <= dec_cnt + 3'd1;
+                    int_s2    <= 1'b1;
+                    dec_at_s2 <= (dec_cnt == 3'd0);
+                    dec_cnt   <= dec_cnt + 3'd1;
                 end
-                if (comb_req)
+                if (int_s2) begin
+                    int_s3    <= 1'b1;
+                    dec_at_s3 <= dec_at_s2;
+                end
+                if (int_s3) begin
+                    int_s4    <= 1'b1;
+                    dec_at_s4 <= dec_at_s3;
+                end
+                if (int_s4 && dec_at_s4)
+                    comb_s1 <= 1'b1;
+                if (comb_s1)
+                    comb_s2 <= 1'b1;
+                if (comb_s2)
+                    comb_s3 <= 1'b1;
+                if (comb_s3)
+                    comb_s4 <= 1'b1;
+                if (comb_s4)
                     comb_strobe <= 1'b1;
             end
         end
@@ -78,40 +117,42 @@ module pdm_chain_frontend #(
     genvar m;
     generate
         for (m = 0; m < NUM_MICS; m = m + 1) begin : gen_cic
-            wire signed [13:0] x_pm1  = pdm_bits_in[m] ? 14'sd1 : -14'sd1;
-            reg  signed [13:0] i1, i2, i3, i4, i4_snap;
-            wire signed [13:0] i1_nxt = i1 + x_pm1;
-            wire signed [13:0] i2_nxt = i2 + i1_nxt;
-            wire signed [13:0] i3_nxt = i3 + i2_nxt;
-            wire signed [13:0] i4_nxt = i4 + i3_nxt;
-
+            wire signed [13:0] x_pm1 = pdm_bits_in[m] ? 14'sd1 : -14'sd1;
+            reg  signed [13:0] i1, i2, i3, i4;
+            reg  signed [13:0] c1, c2, c3;
             reg  signed [13:0] d1, d2, d3, d4;
-            wire signed [13:0] c1 = i4_snap - d1;
-            wire signed [13:0] c2 = c1 - d2;
-            wire signed [13:0] c3 = c2 - d3;
-            wire signed [13:0] c4 = c3 - d4;
 
             always @(posedge clk_96m or negedge rst_n) begin
                 if (!rst_n) begin
                     i1 <= 14'sd0; i2 <= 14'sd0; i3 <= 14'sd0; i4 <= 14'sd0;
-                    i4_snap <= 14'sd0;
+                    c1 <= 14'sd0; c2 <= 14'sd0; c3 <= 14'sd0;
                     d1 <= 14'sd0; d2 <= 14'sd0; d3 <= 14'sd0; d4 <= 14'sd0;
                     cic_out_reg[m] <= 14'sd0;
                 end else if (!clr_active) begin
-                    if (pdm_valid_in) begin
-                        i1 <= i1_nxt;
-                        i2 <= i2_nxt;
-                        i3 <= i3_nxt;
-                        i4 <= i4_nxt;
-                        if (dec_cnt == 3'd0)
-                            i4_snap <= i4_nxt;
+                    if (pdm_valid_in)
+                        i1 <= i1 + x_pm1;
+                    if (int_s2)
+                        i2 <= i2 + i1;
+                    if (int_s3)
+                        i3 <= i3 + i2;
+                    if (int_s4)
+                        i4 <= i4 + i3;
+
+                    if (comb_s1) begin
+                        c1 <= i4 - d1;
+                        d1 <= i4;
                     end
-                    if (comb_req) begin
-                        d1 <= i4_snap;
+                    if (comb_s2) begin
+                        c2 <= c1 - d2;
                         d2 <= c1;
+                    end
+                    if (comb_s3) begin
+                        c3 <= c2 - d3;
                         d3 <= c2;
-                        d4 <= c3;
-                        cic_out_reg[m] <= c4;
+                    end
+                    if (comb_s4) begin
+                        cic_out_reg[m] <= c3 - d4;
+                        d4             <= c3;
                     end
                 end
             end
@@ -170,9 +211,10 @@ module pdm_chain_frontend #(
     reg               sec_idx;
     reg [2:0]         step;
     reg signed [17:0] xn_reg;
-    reg signed [19:0] mul_a_reg;
+    reg signed [17:0] mul_a_reg;
     reg signed [17:0] mul_b_reg;
-    reg signed [37:0] mul_p_reg;
+    reg signed [35:0] mul_p_reg;
+    reg signed [19:0] sec1_ff_reg;
     reg signed [37:0] acc;
 
     // Registered overlapped writeback stage for sec1 (zero RAM hazard vs sec0 ch+1)
@@ -183,8 +225,11 @@ module pdm_chain_frontend #(
     reg signed [17:0] wb_y1;
     reg signed [37:0] wb_mac;
 
+    // Sign-extended 18x18 multiplier product for 38-bit MAC accumulation
+    wire signed [37:0] mul_p_ext      = {{2{mul_p_reg[35]}}, mul_p_reg};
+
     // Combinational round & saturate helpers
-    wire signed [37:0] sec0_mac_final = acc + mul_p_reg;
+    wire signed [37:0] sec0_mac_final = acc + mul_p_ext;
     wire signed [37:0] sec0_shifted   = (sec0_mac_final + 38'sd8192) >>> 14;
     wire signed [23:0] sec0_shr       = sec0_shifted[23:0];
     wire signed [17:0] sec0_yn_sat    = (sec0_shr >  24'sd131071) ? 18'sh1FFFF :
@@ -196,7 +241,7 @@ module pdm_chain_frontend #(
     wire signed [17:0] wb_yn_sat      = (wb_shr >  24'sd131071) ? 18'sh1FFFF :
                                         (wb_shr < -24'sd131072) ? 18'sh20000 :
                                          wb_shr[17:0];
-    wire               _unused_ok     = &{1'b0, sec0_shifted[37:24], wb_shifted[37:24]};
+    wire               _unused_ok     = &{1'b0, sec0_shifted[37:24], wb_shifted[37:24], SEC1_B0};
 
     wire [4:0]  state_addr_r = tdm_start ? 5'd0 : {sec_idx, ch_idx};
     wire        sec0_we      = tdm_active && !sec_idx && (step == 3'd4);
@@ -223,33 +268,42 @@ module pdm_chain_frontend #(
         .dout     (head_w)
     );
 
-    wire signed [17:0] cur_x0 = tdm_start ? {biquad_in_sample[0], 4'b0000} : xn_reg;
-    wire signed [19:0] x0_ext = {{2{cur_x0[17]}}, cur_x0};
-    wire signed [19:0] x1_ext = {{2{st_x1[17]}}, st_x1};
-    wire signed [19:0] x2_ext = {{2{st_x2[17]}}, st_x2};
-    wire signed [19:0] ff_sum = (!tdm_start && sec_idx) ? (x0_ext - (x1_ext <<< 1) + x2_ext)
-                                                        : (x0_ext + (x1_ext <<< 1) + x2_ext);
+    // True single 18x18 DSP feedforward sums:
+    //   sec0: inputs are {biquad_in_sample[13:0], 4'b0000}, so unshifted sum fits in signed [16:0]
+    //         and product is shifted left by 4 after the 18x18 multiply (zero precision loss).
+    //   sec1: SEC1_B0 = 16384 = 2^14 is an exact shift (no multiplier needed).
+    wire signed [13:0] cur_x0_14 = tdm_start ? biquad_in_sample[0] : xn_reg[17:4];
+    wire signed [16:0] x0_14_ext = {{3{cur_x0_14[13]}}, cur_x0_14};
+    wire signed [16:0] x1_14_ext = {{3{st_x1[17]}}, st_x1[17:4]};
+    wire signed [16:0] x2_14_ext = {{3{st_x2[17]}}, st_x2[17:4]};
+    wire signed [16:0] ff_sum_s0 = x0_14_ext + (x1_14_ext <<< 1) + x2_14_ext;
+
+    wire signed [19:0] x0_ext    = {{2{xn_reg[17]}}, xn_reg};
+    wire signed [19:0] x1_ext    = {{2{st_x1[17]}}, st_x1};
+    wire signed [19:0] x2_ext    = {{2{st_x2[17]}}, st_x2};
+    wire signed [19:0] ff_sum_s1 = x0_ext - (x1_ext <<< 1) + x2_ext;
 
     always @(posedge clk_96m or negedge rst_n) begin
         if (!rst_n) begin
-            tdm_active <= 1'b0;
-            ch_idx     <= 4'd0;
-            sec_idx    <= 1'b0;
-            step       <= 3'd0;
-            xn_reg     <= 18'sd0;
-            mul_a_reg  <= 20'sd0;
-            mul_b_reg  <= 18'sd0;
-            mul_p_reg  <= 38'sd0;
-            acc        <= 38'sd0;
-            wb_pending <= 1'b0;
-            wb_ch_idx  <= 4'd0;
-            wb_xn      <= 18'sd0;
-            wb_x1      <= 18'sd0;
-            wb_y1      <= 18'sd0;
-            wb_mac     <= 38'sd0;
-            pcm_valid  <= 1'b0;
-            pcm_ch_idx <= 4'd0;
-            pcm_out    <= 18'sd0;
+            tdm_active  <= 1'b0;
+            ch_idx      <= 4'd0;
+            sec_idx     <= 1'b0;
+            step        <= 3'd0;
+            xn_reg      <= 18'sd0;
+            mul_a_reg   <= 18'sd0;
+            mul_b_reg   <= 18'sd0;
+            mul_p_reg   <= 36'sd0;
+            sec1_ff_reg <= 20'sd0;
+            acc         <= 38'sd0;
+            wb_pending  <= 1'b0;
+            wb_ch_idx   <= 4'd0;
+            wb_xn       <= 18'sd0;
+            wb_x1       <= 18'sd0;
+            wb_y1       <= 18'sd0;
+            wb_mac      <= 38'sd0;
+            pcm_valid   <= 1'b0;
+            pcm_ch_idx  <= 4'd0;
+            pcm_out     <= 18'sd0;
         end else begin
             pcm_valid  <= 1'b0;
             wb_pending <= 1'b0;
@@ -269,33 +323,38 @@ module pdm_chain_frontend #(
                     sec_idx    <= 1'b0;
                     step       <= 3'd1;
                     xn_reg     <= {biquad_in_sample[0], 4'b0000};
-                    mul_a_reg  <= ff_sum;
+                    mul_a_reg  <= {ff_sum_s0[16], ff_sum_s0};
                     mul_b_reg  <= SEC0_B0;
                     acc        <= 38'sd0;
                 end else if (tdm_active) begin
                     case (step)
                         3'd0: begin
-                            mul_a_reg <= ff_sum;
-                            mul_b_reg <= sec_idx ? SEC1_B0 : SEC0_B0;
-                            acc       <= 38'sd0;
-                            step      <= 3'd1;
+                            if (sec_idx) begin
+                                sec1_ff_reg <= ff_sum_s1;
+                            end else begin
+                                mul_a_reg <= {ff_sum_s0[16], ff_sum_s0};
+                                mul_b_reg <= SEC0_B0;
+                            end
+                            acc  <= 38'sd0;
+                            step <= 3'd1;
                         end
                         3'd1: begin
-                            mul_p_reg <= mul_a_reg * mul_b_reg; // ff * b0
-                            mul_a_reg <= {{2{st_y1[17]}}, st_y1};
+                            mul_p_reg <= mul_a_reg * mul_b_reg; // sec0: (ff>>>4) * b0 (18x18)
+                            mul_a_reg <= st_y1;
                             mul_b_reg <= sec_idx ? SEC1_FB1 : SEC0_FB1;
                             step      <= 3'd2;
                         end
                         3'd2: begin
-                            acc       <= mul_p_reg;             // ff * b0
-                            mul_p_reg <= mul_a_reg * mul_b_reg; // fb1 * y1
-                            mul_a_reg <= {{2{st_y2[17]}}, st_y2};
+                            acc       <= sec_idx ? {{4{sec1_ff_reg[19]}}, sec1_ff_reg, 14'd0}
+                                                 : (mul_p_ext <<< 4); // exact ff * b0
+                            mul_p_reg <= mul_a_reg * mul_b_reg;       // fb1 * y1 (18x18)
+                            mul_a_reg <= st_y2;
                             mul_b_reg <= sec_idx ? SEC1_FB2 : SEC0_FB2;
                             step      <= 3'd3;
                         end
                         3'd3: begin
-                            acc       <= acc + mul_p_reg;       // ff + fb1
-                            mul_p_reg <= mul_a_reg * mul_b_reg; // fb2 * y2
+                            acc       <= acc + mul_p_ext;             // ff + fb1
+                            mul_p_reg <= mul_a_reg * mul_b_reg;       // fb2 * y2 (18x18)
                             step      <= 3'd4;
                         end
                         3'd4: begin
@@ -311,7 +370,7 @@ module pdm_chain_frontend #(
                                 wb_xn      <= xn_reg;
                                 wb_x1      <= st_x1;
                                 wb_y1      <= st_y1;
-                                wb_mac     <= acc + mul_p_reg;
+                                wb_mac     <= acc + mul_p_ext;
                                 sec_idx    <= 1'b0;
                                 if (ch_idx == 4'd15) begin
                                     tdm_active <= 1'b0;
@@ -330,6 +389,13 @@ module pdm_chain_frontend #(
 
     // synthesis translate_off
     `ifndef SYNTHESIS
+    initial begin
+        if (SEC1_B0 != 18'sd16384) begin
+            $display("FATAL: pdm_chain_frontend requires SEC1_B0 == 16384 (2^14) for single-18x18-DSP shift path, got %0d", SEC1_B0);
+            $finish;
+        end
+    end
+
     always @(posedge clk_96m) begin
         if (rst_n && !clr_active && tdm_start && tdm_active) begin
             $display("FATAL: pdm_chain_frontend TDM overrun (tdm_start while tdm_active, ch=%0d sec=%0d step=%0d)",
